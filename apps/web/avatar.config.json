@@ -1,0 +1,16 @@
+{
+  "name": "大肥鱼",
+  "slug": "dafeiyu",
+  "source": "l2d/大肥鱼.model3.json",
+  "idleMotion": "Animation/IDLE.motion3.json",
+  "expressions": [
+    { "id": "default", "label": "默认", "file": "" },
+    { "id": "blush", "label": "脸红", "file": "Exp3/脸红.exp3.json" },
+    { "id": "heart", "label": "爱心眼", "file": "Exp3/爱心眼.exp3.json" },
+    { "id": "dizzy", "label": "圈圈眼", "file": "Exp3/圈圈眼.exp3.json" },
+    { "id": "sweat", "label": "流冷汗", "file": "Exp3/流冷汗.exp3.json" },
+    { "id": "tears", "label": "流泪", "file": "Exp3/流泪.exp3.json" },
+    { "id": "pout", "label": "＞＜", "file": "Exp3/＞＜.exp3.json" },
+    { "id": "glasses", "label": "黑框眼镜", "file": "Exp3/黑框眼镜.exp3.json" }
+  ]
+}

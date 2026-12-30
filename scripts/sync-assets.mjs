@@ -6,13 +6,15 @@
  */
 
 import { existsSync } from 'node:fs'
-import { copyFile, mkdir, stat } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const sourceDir = path.resolve(process.env.LHS_ASSET_DIR ?? path.join(repoRoot, '..', 'asset'))
-const targetDir = path.join(repoRoot, 'apps', 'web', 'public', 'media')
+const webRoot = path.join(repoRoot, 'apps', 'web')
+const targetDir = path.join(webRoot, 'public', 'media')
+const avatarConfigPath = path.join(webRoot, 'avatar.config.json')
 
 /** source filename -> public filename */
 const assets = {
@@ -26,11 +28,26 @@ const assets = {
   'livingroom_night.mp4': 'study-night.mp4',
 }
 
-if (!existsSync(sourceDir)) {
-  console.error(`[assets] source folder not found: ${sourceDir}`)
-  console.error('[assets] pass LHS_ASSET_DIR=/path/to/asset when the folder lives elsewhere.')
-  process.exitCode = 1
-} else {
+/**
+ * Copies a file unless the target already has the same size and is at least as new.
+ * Returns whether a copy happened.
+ */
+async function copyIfChanged(source, target, label) {
+  const [fromStat, toStat] = await Promise.all([
+    stat(source),
+    existsSync(target) ? stat(target) : Promise.resolve(null),
+  ])
+  if (toStat && toStat.size === fromStat.size && toStat.mtimeMs >= fromStat.mtimeMs) {
+    return false
+  }
+
+  await mkdir(path.dirname(target), { recursive: true })
+  await copyFile(source, target)
+  console.log(`[assets] ${label} -> ${path.relative(webRoot, target)}`)
+  return true
+}
+
+async function syncBackgrounds() {
   await mkdir(targetDir, { recursive: true })
   let copied = 0
   let skipped = 0
@@ -43,19 +60,172 @@ if (!existsSync(sourceDir)) {
       continue
     }
 
-    const [fromStat, toStat] = await Promise.all([
-      stat(source),
-      existsSync(target) ? stat(target) : Promise.resolve(null),
-    ])
-    if (toStat && toStat.size === fromStat.size && toStat.mtimeMs >= fromStat.mtimeMs) {
+    if (await copyIfChanged(source, target, from)) {
+      copied += 1
+    } else {
       skipped += 1
-      continue
     }
-
-    await copyFile(source, target)
-    copied += 1
-    console.log(`[assets] ${from} -> ${to}`)
   }
 
-  console.log(`[assets] copied ${copied}, unchanged ${skipped}, target: ${targetDir}`)
+  return { copied, skipped }
+}
+
+/**
+ * Builds a committed-source-free runtime model wrapper:
+ * - renames files to ASCII paths so URLs stay stable
+ * - adds the idle motion and a curated expression set that the original model3.json lacks
+ * - leaves textures, moc, physics and the purchased model itself out of git
+ */
+async function syncAvatar() {
+  const config = JSON.parse(await readFile(avatarConfigPath, 'utf8'))
+  const settingsPath = path.join(sourceDir, config.source)
+  if (!existsSync(settingsPath)) {
+    console.warn(`[assets] live2d model missing: ${config.source} (avatar stays on fallback)`)
+    return { copied: 0, skipped: 0 }
+  }
+
+  const sourceModelDir = path.dirname(settingsPath)
+  const settings = JSON.parse((await readFile(settingsPath, 'utf8')).replace(/^\uFEFF/, ''))
+  const refs = settings.FileReferences ?? {}
+  const targetModelDir = path.join(webRoot, 'public', 'models', config.slug)
+  await mkdir(targetModelDir, { recursive: true })
+
+  let copied = 0
+  let skipped = 0
+  const count = (changed) => {
+    if (changed) {
+      copied += 1
+    } else {
+      skipped += 1
+    }
+  }
+
+  if (refs.Moc) {
+    count(
+      await copyIfChanged(
+        path.join(sourceModelDir, refs.Moc),
+        path.join(targetModelDir, 'model.moc3'),
+        refs.Moc,
+      ),
+    )
+  }
+
+  const textures = []
+  for (const texture of refs.Textures ?? []) {
+    const name = path.basename(texture)
+    count(
+      await copyIfChanged(
+        path.join(sourceModelDir, texture),
+        path.join(targetModelDir, 'textures', name),
+        texture,
+      ),
+    )
+    textures.push(`textures/${name}`)
+  }
+
+  const fileReferences = {
+    Moc: 'model.moc3',
+    Textures: textures,
+  }
+
+  if (refs.Physics) {
+    count(
+      await copyIfChanged(
+        path.join(sourceModelDir, refs.Physics),
+        path.join(targetModelDir, 'physics3.json'),
+        refs.Physics,
+      ),
+    )
+    fileReferences.Physics = 'physics3.json'
+  }
+
+  if (refs.DisplayInfo) {
+    count(
+      await copyIfChanged(
+        path.join(sourceModelDir, refs.DisplayInfo),
+        path.join(targetModelDir, 'cdi3.json'),
+        refs.DisplayInfo,
+      ),
+    )
+    fileReferences.DisplayInfo = 'cdi3.json'
+  }
+
+  const expressions = []
+  for (const expression of config.expressions) {
+    if (!expression.file) {
+      continue
+    }
+    const source = path.join(sourceModelDir, expression.file)
+    if (!existsSync(source)) {
+      console.warn(`[assets] missing expression: ${expression.file} (skipped ${expression.id})`)
+      continue
+    }
+    count(
+      await copyIfChanged(
+        source,
+        path.join(targetModelDir, 'expressions', `${expression.id}.exp3.json`),
+        expression.file,
+      ),
+    )
+    expressions.push({
+      Name: expression.id,
+      File: `expressions/${expression.id}.exp3.json`,
+    })
+  }
+
+  if (config.idleMotion) {
+    const idleSource = path.join(sourceModelDir, config.idleMotion)
+    if (existsSync(idleSource)) {
+      count(
+        await copyIfChanged(
+          idleSource,
+          path.join(targetModelDir, 'motions', 'idle.motion3.json'),
+          config.idleMotion,
+        ),
+      )
+      fileReferences.Motions = {
+        Idle: [
+          {
+            File: 'motions/idle.motion3.json',
+            FadeInTime: 0.8,
+            FadeOutTime: 0.8,
+          },
+        ],
+      }
+    } else {
+      console.warn(`[assets] idle motion missing: ${config.idleMotion}`)
+    }
+  }
+
+  if (expressions.length > 0) {
+    fileReferences.Expressions = expressions
+  }
+
+  const wrapper = {
+    Version: settings.Version ?? 3,
+    Name: config.name,
+    FileReferences: fileReferences,
+    Groups: settings.Groups ?? [],
+  }
+  const wrapperPath = path.join(targetModelDir, 'model3.json')
+  const wrapperText = `${JSON.stringify(wrapper, null, 2)}\n`
+  const existing = existsSync(wrapperPath) ? await readFile(wrapperPath, 'utf8') : null
+  if (existing !== wrapperText) {
+    await writeFile(wrapperPath, wrapperText, 'utf8')
+    console.log(`[assets] ${config.slug}/model3.json (runtime wrapper)`)
+  }
+
+  return { copied, skipped }
+}
+
+if (!existsSync(sourceDir)) {
+  console.error(`[assets] source folder not found: ${sourceDir}`)
+  console.error('[assets] pass LHS_ASSET_DIR=/path/to/asset when the folder lives elsewhere.')
+  process.exitCode = 1
+} else {
+  const backgrounds = await syncBackgrounds()
+  const avatar = await syncAvatar()
+  console.log(
+    `[assets] copied ${backgrounds.copied + avatar.copied}, unchanged ${backgrounds.skipped + avatar.skipped}, target: ${path.join(webRoot, 'public')}`,
+  )
 }

@@ -2,12 +2,15 @@ import {
   Application,
   Assets,
   Container,
+  extensions,
   Graphics,
   Sprite,
   Text,
   Texture,
   type Ticker,
 } from 'pixi.js'
+import { configureCubismSDK, Live2DModel, Live2DPlugin } from 'untitled-pixi-live2d-engine/cubism'
+import { AVATAR_MODEL_URL, AVATAR_NAME, DEFAULT_EXPRESSION_ID } from '../avatar'
 import type { SceneDefinition } from '../scenes'
 
 const FONT =
@@ -29,6 +32,17 @@ const BUBBLE_LIFETIME = 5600
 const BUBBLE_FADE = 420
 const AVATAR_URL = '/avatars/placeholder.svg'
 
+let live2dPluginPrepared = false
+
+function prepareLive2D(): void {
+  if (live2dPluginPrepared) {
+    return
+  }
+  configureCubismSDK({ memorySizeMB: 32 })
+  extensions.add(Live2DPlugin)
+  live2dPluginPrepared = true
+}
+
 interface BackgroundState {
   scene: SceneDefinition
   sprite: Sprite
@@ -42,9 +56,13 @@ interface BackgroundTransition {
   unloadSrc: string
 }
 
+type AvatarVisual =
+  | { kind: 'placeholder'; sprite: Sprite; height: number }
+  | { kind: 'live2d'; model: Live2DModel; height: number }
+
 interface AvatarState {
-  texture: Texture
-  sprite: Sprite
+  root: Container
+  visual: AvatarVisual
   shadow: Sprite
   shadowTexture: Texture
 }
@@ -68,7 +86,7 @@ export class StageEngine {
   private readonly nameTag = new Container()
   private readonly nameTagBackground = new Graphics()
   private readonly nameTagText = new Text({
-    text: '你 · 占位化身',
+    text: '你',
     resolution: 2,
     style: {
       fontFamily: FONT,
@@ -102,6 +120,8 @@ export class StageEngine {
   private background: BackgroundState | null = null
   private transition: BackgroundTransition | null = null
   private avatar: AvatarState | null = null
+  private live2dEnabled = false
+  private expressionId = DEFAULT_EXPRESSION_ID
 
   private readonly position = { x: 0.5, y: 0.87 }
   private readonly target = { x: 0.5, y: 0.87 }
@@ -159,7 +179,18 @@ export class StageEngine {
     this.resizeObserver = new ResizeObserver(() => this.handleResize())
   }
 
+  get avatarKind(): 'live2d' | 'placeholder' | null {
+    return this.avatar?.visual.kind ?? null
+  }
+
   async init(): Promise<void> {
+    try {
+      prepareLive2D()
+      this.live2dEnabled = true
+    } catch (error) {
+      console.warn('[stage] Live2D 运行时不可用，使用占位化身。', error)
+    }
+
     const rect = this.host.getBoundingClientRect()
     await this.app.init({
       width: Math.max(1, Math.round(rect.width)),
@@ -178,7 +209,7 @@ export class StageEngine {
     }
 
     if (rect.width < 700) {
-      // Keep the placeholder avatar clear of the bottom scene picker on narrow screens.
+      // Keep the avatar clear of the bottom scene picker on narrow screens.
       this.position.y = 0.74
       this.target.y = 0.74
     }
@@ -249,6 +280,37 @@ export class StageEngine {
       }
     } else {
       sprite.alpha = 1
+    }
+  }
+
+  async setExpression(id: string): Promise<void> {
+    this.expressionId = id
+    await this.applyExpression(id)
+  }
+
+  private async applyExpression(id: string): Promise<void> {
+    if (this.destroyed) {
+      return
+    }
+
+    const visual = this.avatar?.visual
+    if (visual?.kind !== 'live2d') {
+      return
+    }
+
+    const manager = visual.model.internalModel.motionManager.expressionManager
+    if (!manager) {
+      return
+    }
+
+    if (id === DEFAULT_EXPRESSION_ID) {
+      manager.resetExpression()
+      return
+    }
+
+    const applied = await visual.model.expression(id)
+    if (!applied) {
+      console.warn(`[stage] 未知表情：${id}`)
     }
   }
 
@@ -339,6 +401,64 @@ export class StageEngine {
   }
 
   private async loadAvatar(): Promise<void> {
+    let model: Live2DModel | null = null
+
+    if (this.live2dEnabled) {
+      try {
+        model = await Live2DModel.from(AVATAR_MODEL_URL, {
+          anchorMode: 'drawable',
+          autoUpdate: false,
+          autoHitTest: false,
+          autoFocus: false,
+          textureOptions: { lod: 'single-auto' },
+        })
+      } catch (error) {
+        console.warn('[stage] Live2D 模型加载失败，改用占位化身。', error)
+      }
+    }
+
+    if (this.destroyed) {
+      model?.destroy()
+      return
+    }
+
+    if (model) {
+      const shadowTexture = this.createShadowTexture()
+      const shadow = new Sprite(shadowTexture)
+      shadow.anchor.set(0.5)
+
+      const root = new Container()
+      model.anchor.set(0.5, 1)
+      root.addChild(model)
+      this.avatarLayer.addChild(shadow, root)
+      this.avatar = {
+        root,
+        shadow,
+        shadowTexture,
+        visual: { kind: 'live2d', model, height: model.height },
+      }
+      this.nameTagText.text = `你 · ${AVATAR_NAME}`
+      this.drawNameTag()
+
+      this.updateAvatar(0)
+      if (import.meta.env.DEV) {
+        console.debug('[stage] Live2D ready', {
+          width: model.width,
+          height: model.height,
+          textures: model.textures.length,
+        })
+      }
+      try {
+        await model.motion('Idle', 0, 1, { loop: true })
+      } catch (error) {
+        console.warn('[stage] 空闲动作启动失败。', error)
+      }
+      if (this.expressionId !== DEFAULT_EXPRESSION_ID) {
+        await this.applyExpression(this.expressionId)
+      }
+      return
+    }
+
     const texture = await Assets.load<Texture>(AVATAR_URL)
     if (this.destroyed) {
       return
@@ -351,8 +471,18 @@ export class StageEngine {
     const sprite = new Sprite(texture)
     sprite.anchor.set(0.5, 1)
 
-    this.avatarLayer.addChild(shadow, sprite)
-    this.avatar = { texture, sprite, shadow, shadowTexture }
+    const root = new Container()
+    root.addChild(sprite)
+    this.avatarLayer.addChild(shadow, root)
+    this.avatar = {
+      root,
+      shadow,
+      shadowTexture,
+      visual: { kind: 'placeholder', sprite, height: texture.height },
+    }
+    this.nameTagText.text = '你 · 占位化身'
+    this.drawNameTag()
+    this.updateAvatar(0)
   }
 
   private createShadowTexture(): Texture {
@@ -497,20 +627,26 @@ export class StageEngine {
       return
     }
 
+    const { root, shadow, visual } = this.avatar
+    if (visual.kind === 'live2d') {
+      visual.model.update(deltaMs)
+    }
+
     const depth = clamp((this.position.y - WALK_BOUNDS.yMin) / FLOOR_RANGE, 0, 1)
     const depthScale = 0.8 + depth * 0.28
     const feetX = this.position.x * width
     const feetY = this.position.y * height
-    const breath = 1 + Math.sin(this.elapsed / 1250) * 0.005
+    const breath = visual.kind === 'placeholder' ? 1 + Math.sin(this.elapsed / 1250) * 0.005 : 1
     const stepBob = this.moving ? Math.abs(Math.sin(this.elapsed / 135)) * baseHeight * 0.012 : 0
-    const scale = (baseHeight / this.avatar.texture.height) * depthScale
+    const nativeHeight = visual.height > 0 ? visual.height : 1
+    const scale = (baseHeight / nativeHeight) * depthScale
 
-    this.avatar.sprite.scale.set(scale * this.facing, scale * breath)
-    this.avatar.sprite.position.set(feetX, feetY - stepBob)
+    root.scale.set(scale * this.facing, scale * breath)
+    root.position.set(feetX, feetY - stepBob)
 
-    this.avatar.shadow.width = baseHeight * depthScale * 0.64
-    this.avatar.shadow.height = baseHeight * depthScale * 0.2
-    this.avatar.shadow.position.set(feetX, feetY + 3)
+    shadow.width = baseHeight * depthScale * 0.64
+    shadow.height = baseHeight * depthScale * 0.2
+    shadow.position.set(feetX, feetY + 3)
 
     this.nameTag.position.set(feetX, feetY + 22)
     this.bubble.position.set(feetX, feetY - baseHeight * depthScale * breath - 18)

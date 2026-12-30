@@ -1,0 +1,31 @@
+# 第三方组件声明
+
+本文件列出当前 Web 原型随仓库或构建产物分发的第三方组件。它们不因出现在本项目中而改变原许可，也不受本项目的 PolyForm Noncommercial 1.0.0（代码）或 CC-BY-NC-SA 4.0（内容）约束。其余尚未直接列入的传递依赖，以其各自包内的 LICENSE 文件为准。
+
+## Live2D Cubism Core for Web
+
+- **文件**：`apps/web/public/vendor/live2dcubismcore.min.js`
+- **版权**：© 2019 Live2D Inc.
+- **许可**：Live2D Proprietary Software License Agreement —— <https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_en.html>
+- **来源**：Live2D 官方 Core 下载地址 <https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js>（2026-12-30 取得）。
+- **说明**：文件头声明其为上述协议中的 “Redistributable Code”。它受 Live2D 单独许可约束，不得按本项目许可再许可；发布、商业化或面向最终用户分发前，需按 [docs/LICENSING.md](docs/LICENSING.md) 核对授权档位与署名要求。
+
+## 前端运行时（均为 MIT License）
+
+| 组件 | 版本 | 版权声明 | 项目地址 |
+|---|---|---|---|
+| untitled-pixi-live2d-engine | 1.5.3 | Copyright (c) 2026 GuangChen2333 | <https://github.com/Untitled-Story/untitled-pixi-live2d-engine> |
+| PixiJS (`pixi.js`) | 8.24.0 | Copyright (c) 2013-2023 Mathew Groves, Chad Engler | <https://github.com/pixijs/pixijs> |
+| React / React DOM | 19.3.1 | Copyright (c) Meta Platforms, Inc. and affiliates. | <https://github.com/facebook/react> |
+
+### MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## 测试模型
+
+当前 Live2D 测试模型「大肥鱼」为购买素材，仅保存在本地 `asset/l2d/` 及其 gitignored 的 `apps/web/public/models/` 目录中，不随本仓库分发，也不属于本项目任何许可的授权范围。

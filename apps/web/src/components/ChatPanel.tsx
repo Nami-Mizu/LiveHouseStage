@@ -1,14 +1,24 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { AVATAR_EXPRESSIONS } from '../avatar'
 import type { ChatMessage } from '../chat'
 
 interface ChatPanelProps {
   roomName: string
   messages: ChatMessage[]
+  expressionId: string
+  onExpressionSelect: (id: string) => void
   onSend: (text: string) => void
   onClose: () => void
 }
 
-export function ChatPanel({ roomName, messages, onSend, onClose }: ChatPanelProps) {
+export function ChatPanel({
+  roomName,
+  messages,
+  expressionId,
+  onExpressionSelect,
+  onSend,
+  onClose,
+}: ChatPanelProps) {
   const [draft, setDraft] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -53,6 +63,23 @@ export function ChatPanel({ roomName, messages, onSend, onClose }: ChatPanelProp
           </svg>
         </button>
       </header>
+
+      <div className="expression-bar">
+        <span className="expression-label">化身表情</span>
+        <fieldset className="expression-options" aria-label="切换化身表情">
+          {AVATAR_EXPRESSIONS.map((expression) => (
+            <button
+              key={expression.id}
+              type="button"
+              className={`expression-chip${expression.id === expressionId ? ' is-active' : ''}`}
+              aria-pressed={expression.id === expressionId}
+              onClick={() => onExpressionSelect(expression.id)}
+            >
+              {expression.label}
+            </button>
+          ))}
+        </fieldset>
+      </div>
 
       <div className="chat-messages" ref={listRef} role="log" aria-live="polite">
         {messages.map((message) =>

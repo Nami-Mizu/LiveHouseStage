@@ -10,11 +10,13 @@ export interface StageSpeech {
 interface StageViewProps {
   scene: SceneDefinition
   speech: StageSpeech | null
+  expressionId: string
 }
 
-export function StageView({ scene, speech }: StageViewProps) {
+export function StageView({ scene, speech, expressionId }: StageViewProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const [engine, setEngine] = useState<StageEngine | null>(null)
+  const [avatarKind, setAvatarKind] = useState<StageEngine['avatarKind']>(null)
   const [loading, setLoading] = useState(true)
   const [notice, setNotice] = useState<string | null>(null)
 
@@ -35,6 +37,7 @@ export function StageView({ scene, speech }: StageViewProps) {
           return
         }
         setEngine(nextEngine)
+        setAvatarKind(nextEngine.avatarKind)
       })
       .catch(() => {
         if (cancelled) {
@@ -48,6 +51,7 @@ export function StageView({ scene, speech }: StageViewProps) {
       cancelled = true
       nextEngine.destroy()
       setEngine(null)
+      setAvatarKind(null)
     }
   }, [])
 
@@ -84,13 +88,22 @@ export function StageView({ scene, speech }: StageViewProps) {
     engine?.setSpeech(speech?.text ?? null)
   }, [engine, speech])
 
+  useEffect(() => {
+    if (engine) {
+      void engine.setExpression(expressionId).catch(() => undefined)
+    }
+  }, [engine, expressionId])
+
+  const avatarLabel = avatarKind === 'live2d' ? 'Live2D 化身' : '化身'
+
   return (
     <div
       ref={hostRef}
       className="stage-view"
       data-scene={scene.id}
+      data-avatar={avatarKind ?? 'loading'}
       role="img"
-      aria-label="2.5D 舞台：占位化身站在房间里，点击地面可以移动。"
+      aria-label={`2.5D 舞台：${avatarLabel}站在房间里，点击地面可以移动。`}
     >
       <div className="stage-fallback" style={{ background: scene.fallback }} />
 
@@ -101,7 +114,7 @@ export function StageView({ scene, speech }: StageViewProps) {
       ) : loading ? (
         <div className="stage-loading" aria-live="polite">
           <span className="stage-spinner" aria-hidden="true" />
-          点亮舞台…
+          点亮舞台和化身…
         </div>
       ) : null}
     </div>

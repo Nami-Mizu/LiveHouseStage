@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { DEFAULT_EXPRESSION_ID } from './avatar'
 import { type ChatMessage, INITIAL_MESSAGES } from './chat'
 import { ChatPanel } from './components/ChatPanel'
 import { ScenePicker } from './components/ScenePicker'
@@ -13,6 +14,7 @@ export default function App() {
   const [scene, setScene] = useState<SceneDefinition>(DEFAULT_SCENE)
   const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES)
   const [speech, setSpeech] = useState<StageSpeech | null>(null)
+  const [expressionId, setExpressionId] = useState(DEFAULT_EXPRESSION_ID)
   const [chatOpen, setChatOpen] = useState(readInitialChatOpen)
   const speechSequence = useRef(0)
 
@@ -28,7 +30,7 @@ export default function App() {
 
   return (
     <main className="app" data-room-scene={scene.id}>
-      <StageView scene={scene} speech={speech} />
+      <StageView scene={scene} speech={speech} expressionId={expressionId} />
       <div className="stage-vignette" aria-hidden="true" />
 
       <header className="topbar">
@@ -90,6 +92,8 @@ export default function App() {
         <ChatPanel
           roomName={scene.roomName}
           messages={messages}
+          expressionId={expressionId}
+          onExpressionSelect={setExpressionId}
           onSend={handleSend}
           onClose={() => setChatOpen(false)}
         />

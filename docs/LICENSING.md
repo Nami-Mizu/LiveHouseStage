@@ -40,6 +40,7 @@
 - **字体**：只引入 OFL / Apache 2.0 / 自制等可再分发字体，并在主题包中附带许可文件；不要打包系统字体。
 - **「Live2D」是 Live2D Inc. 的商标**：项目名 LiveHouseStage 已避开；宣传物料中不要暗示官方背书；按商标使用规范标注。
 - **Cubism SDK**：SDK 源码/运行时受 Live2D 单独许可约束；发布前必须核对授权档位、营收门槛、署名要求；SDK 文件不能以本项目许可再许可，需列入第三方声明。
+- **当前原型**：Web 端已随仓库放入官方 Cubism Core 5.1（`apps/web/public/vendor/live2dcubismcore.min.js`），文件头声明其为 Live2D 协议中的 “Redistributable Code”；该文件按 Live2D 单独许可使用，不在本项目许可范围内，详见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。购买或委托制作的 Live2D 测试模型仅放本地，不入库。
 - **模型 EULA**：不得转售/再分发付费或委托模型；平台只托管用户自己上传的模型。
 
 ## 4. 官方服务与商业化
@@ -54,7 +55,7 @@
 - [x] 根 `LICENSE`：PolyForm Noncommercial 1.0.0
 - [x] `content/LICENSE`：CC-BY-NC-SA 4.0
 - [x] `NOTICE`：版权与 PolyForm `Required Notice`
-- [ ] `THIRD_PARTY_NOTICES.md`：Cubism SDK、LiveKit、字体、模型来源
+- [~] `THIRD_PARTY_NOTICES.md`：已列出当前 Web 原型的 Cubism Core 与前端运行时；LiveKit、字体、模型来源随对应组件引入补充
 - [ ] 每个世界 / 气泡主题 / 模型声明自己的 license 字段
 - [ ] CLA / DCO 文件（若开放贡献）
 - [ ] 官服 ToS、隐私政策、社区准则、侵权投诉流程

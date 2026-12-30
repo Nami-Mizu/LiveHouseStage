@@ -2,3 +2,7 @@ LiveHouseStage
 Copyright (c) 2026 Nami-Mizu (https://github.com/Nami-Mizu)
 
 Required Notice: Copyright (c) 2026 Nami-Mizu (https://github.com/Nami-Mizu)
+
+Third-party components are listed in THIRD_PARTY_NOTICES.md. They remain under their
+original licenses and are not covered by the license above; in particular, the Live2D
+Cubism Core is redistributable code under Live2D Inc.'s proprietary license.

@@ -203,6 +203,9 @@ importers:
       react-dom:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
+      untitled-pixi-live2d-engine:
+        specifier: ^1.5.3
+        version: 1.5.3(@pixi/sound@6.2.0(pixi.js@8.24.0))(pixi.js@8.24.0)
     devDependencies:
       '@types/react':
         specifier: ^19.2.0
@@ -290,6 +293,11 @@ packages:
 
   '@oxc-project/types@0.164.0':
     resolution: {integrity: sha512-1JjEcP70HexWwqyVcprAljkmeuPuX455ayiUrqnbXEt3NeN/N0+qxCkln3Gywccyd625TfmrqY3nwoLyKO6r6g==}
+
+  '@pixi/sound@6.2.0':
+    resolution: {integrity: sha512-+XUJzJ6g1au7wbKKBsr3WQmVZTuXmt44m/d5o5y/icNTIigy/Hg+TaPZ4rxJreKluoJgFL5KykHkBl9RNEu9+w==}
+    peerDependencies:
+      pixi.js: ^8.0.0
 
   '@rolldown/binding-android-arm-eabi@1.6.0':
     resolution: {integrity: sha512-YMjMgmqf/nk+tzo2uKPmggduG4Ep9PU55Q9neFpo1b22ptLEl0+Ojww4pPh9uFaI7En7ylfX/RUh9WU6RBGq6w==}
@@ -730,6 +738,12 @@ packages:
     engines: {node: '>=16.20.0'}
     hasBin: true
 
+  untitled-pixi-live2d-engine@1.5.3:
+    resolution: {integrity: sha512-3MhLP31c0qTCZwEFldCBdbwxJ2vKYtA3ynDz2/4vU1/cCia0d6k9hYUMCFzd8ldfd9AAS/IUuxhiPsgmeLjU0w==}
+    peerDependencies:
+      '@pixi/sound': ^6.0.1
+      pixi.js: ^8.13.1
+
   vite@8.4.6:
     resolution: {integrity: sha512-b1z0zEJbkB03Zew5iB1JBhEDjfukt/W8pSMyfe+nkXt6H5Etws8QMNrupnu2+sbvy8zwHmW7He47DrYXSgpdAw==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -819,6 +833,10 @@ snapshots:
     optional: true
 
   '@oxc-project/types@0.164.0': {}
+
+  '@pixi/sound@6.2.0(pixi.js@8.24.0)':
+    dependencies:
+      pixi.js: 8.24.0
 
   '@rolldown/binding-android-arm-eabi@1.6.0':
     optional: true
@@ -1121,6 +1139,11 @@ snapshots:
       '@typescript/typescript-sunos-x64': 7.1.2
       '@typescript/typescript-win32-arm64': 7.1.2
       '@typescript/typescript-win32-x64': 7.1.2
+
+  untitled-pixi-live2d-engine@1.5.3(@pixi/sound@6.2.0(pixi.js@8.24.0))(pixi.js@8.24.0):
+    dependencies:
+      '@pixi/sound': 6.2.0(pixi.js@8.24.0)
+      pixi.js: 8.24.0
 
   vite@8.4.6:
     dependencies:

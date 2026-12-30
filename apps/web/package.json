@@ -12,7 +12,8 @@
   "dependencies": {
     "pixi.js": "^8.24.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "untitled-pixi-live2d-engine": "^1.5.3"
   },
   "devDependencies": {
     "@types/react": "^19.2.0",

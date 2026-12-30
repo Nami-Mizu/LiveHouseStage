@@ -22,7 +22,7 @@
 | 包管理 | pnpm workspace 12 | 本机 v12.23.0；monorepo |
 | Web 框架 | React 19 + Vite | UI、大厅、设置、聊天面板、编辑器 |
 | 场景渲染 | PixiJS 8（WebGL2） | 分层背景、视差、道具、深度排序、气泡 |
-| Live2D | Live2D Cubism SDK for Web（最新稳定版） | 离屏 WebGL → 纹理 → Pixi Sprite |
+| Live2D | 官方 Cubism Core 5.1 + untitled-pixi-live2d-engine 1.5.3（原型） | PixiJS 8 原生渲染管线；离屏 WebGL 作为压测备选 |
 | 面部追踪 | MediaPipe Face Landmarker（WASM）或等价本地方案 | 仅本地计算，只发送归一化参数 |
 | 语音 | LiveKit（自托管 SFU）+ `livekit-client` | 客户端做空间音频；服务端只发 token |
 | 实时通道 | 原生 WebSocket + `@msgpack/msgpack` + zod | 不引入 Socket.IO |
@@ -38,9 +38,9 @@
 
 ### D1 Live2D 与 PixiJS 如何合成
 
-- **方案**：Cubism SDK 在独立 WebGL 上下文中把模型渲染到离屏帧缓冲/纹理，再把纹理作为 Pixi Sprite 放入场景，深度按角色脚底 y 排序。
-- **理由**：避免第三方 `pixi-live2d-display` 与 PixiJS 版本绑定；让角色能被前景层正确遮挡。
-- **验证**：S1 spike 检查离屏合成开销、draw call、16 个同屏模型性能；若成为瓶颈，改用共享 WebGL 上下文扩展。
+- **当前原型（2026-12-30 已验证）**：通过 MIT 许可的 [untitled-pixi-live2d-engine](https://github.com/Untitled-Story/untitled-pixi-live2d-engine) 1.5.3 接入 PixiJS 8 原生渲染管线，官方 Cubism Core 5.1 作为运行时单独提供；测试模型的待机动作与 8 个表情切换已跑通。选择原因：省去自研离屏管线，并带大贴图 LOD；风险是第三方引擎的维护状态，以及原生管线与深度/遮挡的衔接仍需压测。
+- **原计划 / 备选**：Cubism SDK 在独立 WebGL 上下文中把模型渲染到离屏帧缓冲/纹理，再作为 Pixi Sprite 放入场景，深度按角色脚底 y 排序；优点是渲染解耦、便于前景遮挡。若 16 个同屏模型在原生管线上不达标，或引擎不再可维护，则改走此路线。
+- **验证**：S1 spike 检查合成开销、draw call、16 个同屏模型性能；当前仅验证单模型，口型 / 眨眼 / 物理尚未单独回归。
 
 ### D2 桌面壳选 Electron，而不是 Tauri
 

@@ -18,3 +18,4 @@ Thumbs.db
 
 # Purchased artwork: synced locally with `pnpm assets:sync`, never committed.
 apps/web/public/media/
+apps/web/public/models/
