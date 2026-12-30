@@ -1,7 +1,7 @@
 # TODO 与路线图
 
 状态图例：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成
-当前阶段：**P0 立项收尾**
+当前阶段：**P1 技术验证 · 前端骨架**（P0 已完成；Web 骨架已可本地运行）
 更新：2026-12-30
 
 ## P0 立项与决策
@@ -37,7 +37,9 @@
 
 ### S2 2.5D 舞台场景
 
-- [ ] Pixi 分层视差背景、可行走带、按 y 深度排序
+- [x] 前端骨架：Pixi 舞台、8 个本地预览场景（5 静帧 + 3 循环视频）、点击行走、占位化身、文字气泡、本地聊天、移动端基础布局
+- [x] 本地预览素材同步脚本（购买素材不入库）
+- [~] Pixi 分层视差背景、可行走带、按 y 深度排序（已有单层视差、可行走带和按 y 缩放；分层、遮挡与排序待做）
 - [ ] 前景遮挡层（前景绘制在角色之上）
 - [ ] 角色锚点、缩放、气泡挂载点、座位动画
 - [ ] `world.json` schema v0 + 校验器 + 一个咖啡厅样例
@@ -89,8 +91,8 @@
 
 ### 基础工程
 
-- [ ] pnpm monorepo：apps/web、apps/desktop、apps/server、packages/*
-- [ ] TS strict、Biome、Vitest；CI（lint / typecheck / test / build）
+- [~] pnpm monorepo：apps/web 已创建；apps/desktop、apps/server、packages/* 待建
+- [~] TS strict、Biome 已启用；Vitest 与 CI（lint / typecheck / test / build）待补
 - [ ] 环境变量与 `.env.example`
 - [ ] 日志规范与基础错误上报
 

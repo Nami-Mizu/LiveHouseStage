@@ -1,0 +1,109 @@
+import { type FormEvent, useEffect, useRef, useState } from 'react'
+import type { ChatMessage } from '../chat'
+
+interface ChatPanelProps {
+  roomName: string
+  messages: ChatMessage[]
+  onSend: (text: string) => void
+  onClose: () => void
+}
+
+export function ChatPanel({ roomName, messages, onSend, onClose }: ChatPanelProps) {
+  const [draft, setDraft] = useState('')
+  const listRef = useRef<HTMLDivElement>(null)
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: messages is the scroll trigger
+  useEffect(() => {
+    const list = listRef.current
+    if (list) {
+      list.scrollTop = list.scrollHeight
+    }
+  }, [messages])
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const text = draft.trim()
+    if (!text) {
+      return
+    }
+    onSend(text)
+    setDraft('')
+  }
+
+  return (
+    <aside id="room-chat" className="chat-panel" aria-label="房间聊天">
+      <header className="chat-header">
+        <div>
+          <div className="chat-title-row">
+            <h2 className="chat-title">房间聊天</h2>
+            <span className="chat-badge">本地</span>
+          </div>
+          <p className="chat-subtitle">{roomName} · 1 人在线</p>
+        </div>
+        <button type="button" className="icon-button" aria-label="收起聊天" onClick={onClose}>
+          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+            <title>收起聊天</title>
+            <path
+              d="M5 5l10 10M15 5L5 15"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+            />
+          </svg>
+        </button>
+      </header>
+
+      <div className="chat-messages" ref={listRef} role="log" aria-live="polite">
+        {messages.map((message) =>
+          message.kind === 'system' ? (
+            <div className="system-message" key={message.id}>
+              <span className="system-dot" aria-hidden="true" />
+              <p>{message.text}</p>
+            </div>
+          ) : (
+            <div className="self-message" key={message.id}>
+              <span className="self-author">{message.author}</span>
+              <p className="self-bubble">{message.text}</p>
+            </div>
+          ),
+        )}
+      </div>
+
+      <form className="chat-form" onSubmit={handleSubmit}>
+        <label className="sr-only" htmlFor="chat-input">
+          发一条消息
+        </label>
+        <input
+          id="chat-input"
+          className="chat-input"
+          type="text"
+          value={draft}
+          maxLength={120}
+          autoComplete="off"
+          placeholder="说点什么…"
+          onChange={(event) => setDraft(event.target.value)}
+        />
+        <button
+          type="submit"
+          className="send-button"
+          disabled={!draft.trim()}
+          aria-label="发送消息"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <title>发送消息</title>
+            <path
+              d="M5 12h13M13 6l6 6-6 6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+      </form>
+      <p className="chat-footnote">本地演示 · 尚未连接服务器</p>
+    </aside>
+  )
+}

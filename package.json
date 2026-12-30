@@ -7,5 +7,18 @@
   "engines": {
     "node": ">=26"
   },
-  "packageManager": "pnpm@12.23.0"
+  "packageManager": "pnpm@12.23.0",
+  "scripts": {
+    "dev": "pnpm --filter @lhs/web dev",
+    "build": "pnpm --filter @lhs/web build",
+    "preview": "pnpm --filter @lhs/web preview",
+    "typecheck": "pnpm --filter @lhs/web typecheck",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "assets:sync": "node scripts/sync-assets.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "typescript": "^7.1.2"
+  }
 }
