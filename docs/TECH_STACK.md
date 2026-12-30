@@ -1,0 +1,129 @@
+# 技术栈与开发环境
+
+状态：已定（2026-12-30）
+开发机：Windows；官服：公网 Ubuntu 24.04 LTS；桌面端：Windows / Linux，macOS 暂不做。
+本机已具备：Node.js v26.13.0、pnpm 12.23.0、Git 2.56.1。
+
+## 1. 总原则
+
+1. **一套 TypeScript 贯穿全栈**：协议、世界格式、客户端、服务端共享类型。
+2. **Web 优先，Electron 只是壳**：玩法、渲染、语音客户端全部在 Web 层实现。
+3. **服务端不渲染**：只做鉴权、权威校验、状态/聊天转发、媒体信令；语音媒体交给 LiveKit SFU。
+4. **MVP 单机 Docker Compose 起步**，后续再水平扩展。
+5. **化身运行时接口化**：先 Live2D，未来可接 Inochi2D / Spine / PNGTuber。
+6. **不引入私有协议锁定**：原生 WebSocket + MessagePack + zod。
+
+## 2. 选型表
+
+| 层 | 选型 | 备注 |
+|---|---|---|
+| 语言 | TypeScript（strict） | 全栈统一 |
+| 运行时 | Node.js 26 LTS（`.nvmrc` = 26） | 本机 v26.13.0 |
+| 包管理 | pnpm workspace 12 | 本机 v12.23.0；monorepo |
+| Web 框架 | React 19 + Vite | UI、大厅、设置、聊天面板、编辑器 |
+| 场景渲染 | PixiJS 8（WebGL2） | 分层背景、视差、道具、深度排序、气泡 |
+| Live2D | Live2D Cubism SDK for Web（最新稳定版） | 离屏 WebGL → 纹理 → Pixi Sprite |
+| 面部追踪 | MediaPipe Face Landmarker（WASM）或等价本地方案 | 仅本地计算，只发送归一化参数 |
+| 语音 | LiveKit（自托管 SFU）+ `livekit-client` | 客户端做空间音频；服务端只发 token |
+| 实时通道 | 原生 WebSocket + `@msgpack/msgpack` + zod | 不引入 Socket.IO |
+| HTTP API | Fastify + zod | 鉴权、元数据、token、举报 |
+| 数据库 | PostgreSQL 16+ + Drizzle ORM | 账号、化身、世界、聊天记录 |
+| 缓存/在线状态 | Redis 7+ | presence、限流、实例注册表 |
+| 桌面壳 | Electron + electron-builder | Windows NSIS；Linux AppImage / deb |
+| 测试 | Vitest；Playwright（后续） | |
+| 代码规范 | Biome | lint + format |
+| 官服 | Ubuntu 24.04 LTS + Docker Compose + Nginx + certbot | LiveKit 为独立容器 |
+
+## 3. 关键工程决策
+
+### D1 Live2D 与 PixiJS 如何合成
+
+- **方案**：Cubism SDK 在独立 WebGL 上下文中把模型渲染到离屏帧缓冲/纹理，再把纹理作为 Pixi Sprite 放入场景，深度按角色脚底 y 排序。
+- **理由**：避免第三方 `pixi-live2d-display` 与 PixiJS 版本绑定；让角色能被前景层正确遮挡。
+- **验证**：S1 spike 检查离屏合成开销、draw call、16 个同屏模型性能；若成为瓶颈，改用共享 WebGL 上下文扩展。
+
+### D2 桌面壳选 Electron，而不是 Tauri
+
+- **理由**：同一份 Chromium 保证 Windows / Linux 下 WebGL、WebRTC、媒体权限表现一致；Live2D 和语音对系统 WebView 差异敏感；Electron 打包成熟。
+- **代价**：安装包较大（通常 100MB+）。若后续嫌重，再评估 Tauri 2，但需单独验证 Linux WebKitGTK 的 WebGL/音频表现。
+- **加载方式**：默认加载官方 Web 地址，前端改动可随发版更新；支持通过配置切换服务器地址，方便测试服/社区服。
+- **安全基线**：`nodeIntegration: false`、`contextIsolation: true`、`sandbox: true`、CSP，只允许导航到配置的源。
+
+### D3 服务端用 Node
+
+- **理由**：与客户端共享 TypeScript 协议与数据模型；MVP 规模（几十个房间 × 16–32 人 × 20Hz）对 Node 没有压力。
+- **备选**：流量上来后把状态转发热路径换成 uWebSockets.js，或拆成 Go/Rust 服务，协议不变。
+
+### D4 状态同步
+
+- 客户端 20Hz 上报位置、朝向、缩放层级、表情参数、动作状态；服务端校验边界/速度后广播。
+- 客户端插值缓冲 100–150ms；表情参数 10–15Hz + 变化阈值压缩；远处化身降频/暂停物理。
+- 断线重连后以全量快照恢复；协议带版本号与序号。
+
+### D5 语音
+
+- LiveKit 自托管，与官服同机起步；服务端只签发 JWT、做房间映射，不混音、不渲染。
+- 客户端用化身位置计算音量与声像；默认 PTT（按键说话），支持独立静音与降噪。
+- 生产环境必须 HTTPS；LiveKit 需按官方文档开放信令/媒体/TURN 端口（常见为 7880/TCP、7881/TCP、50000–50100/UDP，TURN/TLS 另按文档规划，避免与 Nginx 的 443 冲突）。
+
+### D6 性能预算（初始目标）
+
+- 单实例 16 人（上限 32）；中端核显笔记本 30fps+，目标 60fps。
+- 只对可见/近处化身更新完整物理与高帧率；离屏暂停；远处降低到 5–10Hz。
+- 后续再做 Live2D LOD、纹理图集、按需加载与 Web Worker 拆分。
+
+### D7 共享包
+
+- `packages/protocol`：zod schema、消息类型、协议版本。
+- `packages/world-format`：世界包、气泡主题包的 schema、校验与示例。
+- `packages/avatar-runtime`：`AvatarRuntime` 接口（加载、参数、表情、动作、更新、销毁）+ Live2D 实现。
+
+### D8 官服部署环境
+
+- Ubuntu 24.04 LTS，Docker Engine + Compose 插件。
+- 容器：`nginx`（TLS、静态资源、反向代理）、`server`（Node）、`livekit`、`postgres`、`redis`；Live2D 资产与用户上传文件初期放本机磁盘，由 Nginx 提供。
+- 域名 + Let's Encrypt；云防火墙/安全组放行 80/443 与 LiveKit 所需端口。
+- 备份：PostgreSQL 每日 dump；用户资产目录定期同步备份；日志轮转。
+- 发布：`docker compose pull && docker compose up -d` 脚本化；数据库迁移在发布前执行；测试服与生产服分离。
+
+### D9 一键初始化与社区自托管
+
+- `deploy/bootstrap.sh` 面向全新 Ubuntu/Debian：自动安装 Docker Engine + Compose、生成随机密钥与配置、准备 TLS、拉取 GHCR 镜像、启动并迁移、健康检查；重复执行幂等。
+- 两种模式：`public`（域名 + Let's Encrypt）和 `local`（局域网/本机，自签证书或 localhost HTTP）。
+- 自托管者不需要 Node/pnpm 构建链；镜像由 CI 发布并按 semver/sha 固定 tag，升级走 `deploy/update.sh`，先备份再迁移，失败可回滚镜像。
+- 密钥只落服务器本地（600 权限）；PostgreSQL/Redis 不暴露公网；默认只开放必要端口。
+- 详细流程、参数与交付物见 [DEPLOYMENT.md](DEPLOYMENT.md)。
+
+## 4. 开发环境
+
+### 4.1 Windows 本机（当前）
+
+- Node.js 26 LTS、pnpm 12、Git 已就绪；仓库已配置本地提交身份（`git user.name` / `user.email`）。
+- 编辑器 VS Code，推荐 Biome 扩展；浏览器用 Chrome / Edge（WebGL2、WebRTC 完整）。
+- 本地依赖：Docker Desktop 可选，用于本地起 PostgreSQL / Redis / LiveKit；也可以直接连测试 Ubuntu。
+- 麦克风/摄像头需要安全上下文：`http://localhost` 可直接开发；局域网调试需 HTTPS。
+- 环境变量统一走 `.env.local`，不入库；提供 `.env.example`。
+
+### 4.2 官服与自托管（Ubuntu）
+
+- 全新服务器执行 `sudo ./deploy/bootstrap.sh`（P2 实现）自动安装 Docker/Compose、生成配置、拉取镜像并启动。
+- 安装 Docker Engine + Compose 插件；只暴露必要端口。
+- 反代与静态资源由 Nginx 承担，Web 客户端与 API 同域，减少跨域与 Cookie 问题。
+- LiveKit 独立容器，媒体端口与 TURN 按官方要求配置。
+- 数据库迁移命令纳入发布脚本；部署前自动备份。
+
+### 4.3 代码约定
+
+- TypeScript strict；所有网络输入用 zod 校验。
+- 业务逻辑不跨端复制：协议/世界格式以 `packages/*` 为唯一来源。
+- 协议与世界格式的版本号进入消息信封/清单文件，破坏性变更必须升版本。
+- 不提交构建产物、模型文件、密钥；示例素材需注明许可证来源。
+
+## 5. 暂缓 / 备选
+
+- Tauri 2 套壳（降低安装包体积）。
+- LiveKit 云服务（仅测试或海外节点，不作为官服默认）。
+- S3/MinIO + CDN（UGC 上量后）。
+- 移动端 Web 优化、移动原生客户端。
+- HD-2D 世界模式（P3 评估，不阻塞 MVP）。
+- 其他化身运行时：Inochi2D、Spine、PNGTuber。
