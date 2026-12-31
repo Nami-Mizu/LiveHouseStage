@@ -1,6 +1,6 @@
 # 架构设计（草案）
 
-版本：v0.6（2026-12-31；补充 Web 客户端、昵称限改、LiveKit 语音、加密背景与 22 项测试的实现状态）
+版本：v0.7（2026-12-31；补充 PostgreSQL/Redis、邮箱验证与密码找回、限流、36 项测试的实现状态）
 适用范围：P2 MVP；所有结论需经 P1 spike 验证后更新。
 
 ## 1. 系统总览
@@ -76,10 +76,11 @@ Live2D 合成流程：
 - **storage**：PostgreSQL 元数据；Redis presence/限流；资源包经对象存储 + CDN + 短时签名 URL 分发（初期可本地磁盘/Nginx）；资源传输不经 SFU/LiveKit；模型副本签发与日志见 [WATERMARKING.md](WATERMARKING.md)。
 - **moderation**：文本过滤、举报队列、屏蔽/禁言、下架。
 
-### 3.2 数据模型（示意，后续以 Drizzle schema 为准）
+### 3.2 数据模型（当前以 `apps/server/migrations` 的 SQL 为准）
 
-- `users`：账号、邮箱、密码哈希、昵称、好友码、角色、状态。
+- `users`：账号、邮箱、密码哈希、昵称、好友码、角色、状态、`email_verified_at`、`nickname_changed_at`。
 - `sessions`：会话与过期时间。
+- `auth_tokens`：邮箱验证 / 密码重置的一次性令牌（只存哈希、用途与过期时间）；当前迁移见 `apps/server/migrations/002_account_security.sql`。
 - `avatars`：拥有者、模型包哈希、名称、状态（审核中/正常/下架）。
 - `avatar_copies` / `avatar_issuance_logs`：模型副本 `copyId`、用户/包/版本/房间、签名、水印层级与签发/下载事件（见 [WATERMARKING.md](WATERMARKING.md)）。
 - `worlds` / `bubble_themes`：拥有者、包哈希、可见性、版本、许可证字段。
@@ -92,17 +93,18 @@ Live2D 合成流程：
 
 - 官服默认使用本地账号，账号和好友只在该官服逻辑服务器内生效；社区服可启用同一套模块，也可关闭，不共享官服账号或好友关系。
 - 官服房间分客厅（12 人）与卧室（6 人），配置上限为客厅 50 / 卧室 200，可调小；首发 3 客厅 / 12 卧室已确认。客厅自动匹配人数最多的未满房间，也可指定编号；卧室只自动匹配空房，已占用卧室只能通过好友当前所在卧室进入；无空卧室时只能找好友卧室或去客厅。匹配与权限由服务端校验。
-- 目标形态使用邮箱 + 密码（Argon2id）、服务端会话、好友码、Redis presence 与 WebSocket 推送；房间内聊天、屏蔽与举报沿用现有模块。完整规则、接口与容量假设见 [MULTIPLAYER.md](MULTIPLAYER.md)。首版已落地的范围见 3.4，当前 presence/会话/好友均为进程内存储。
+- 目标形态使用邮箱 + 密码（Argon2id）、服务端会话、好友码、Redis presence 与 WebSocket 推送；房间内聊天、屏蔽与举报沿用现有模块。完整规则、接口与容量假设见 [MULTIPLAYER.md](MULTIPLAYER.md)。首版已落地的范围见 3.4：账号/会话、好友与一次性令牌持久化在 PostgreSQL（本地可回退内存），presence、房间占用与聊天仍为进程内状态；Redis 当前用于限流。
 - 官方房间背景以 AES-256-GCM 密文随仓库分发，官服在登录后按场景键解密下发；社区服需自备密钥或自己的背景包，房间不接收背景上传。
 
-### 3.4 首版服务端实现（2026-12-31，进程内存储）
+### 3.4 首版服务端实现（2026-12-31，PostgreSQL/Redis 可配置）
 
-- 代码位于 `apps/server/`，共享协议类型与 zod schema 位于 `packages/protocol/`；使用 Fastify 5、`@fastify/cookie`、`@fastify/websocket`、MessagePack、Argon2id 与 zod。运行和接口说明见 [apps/server/README.md](../apps/server/README.md)。
-- HTTP：`/api/health`、注册/登录/登出/当前会话、`/api/backgrounds/:filename`（登录后解密背景）、`/api/lobby`、昵称修改（24 小时冷却）、设置修改、好友请求/应答/删除、拉黑列表与操作、语音状态查询与 LiveKit token 签发。错误统一为 `{ error: { code, message } }`。
+- 代码位于 `apps/server/`，共享协议类型与 zod schema 位于 `packages/protocol/`；使用 Fastify 5、`@fastify/cookie`、`@fastify/websocket`、MessagePack、Argon2id、zod、`pg`、`ioredis` 与 `nodemailer`。运行和接口说明见 [apps/server/README.md](../apps/server/README.md)。
+- 账号安全：异步 `Store` 接口，未配置数据库时本地回退 `MemoryStore`，配置后使用 `PostgresStore` 并在启动时自动执行 SQL 迁移；邮箱验证（24 小时一次性令牌，注册即发送邮件，登录不强制验证）、密码找回（1 小时一次性令牌，成功后撤销全部会话）、重发验证；`GET /api/auth/email/verify` 与 `GET /api/auth/password/reset` 返回服务端 HTML 页面。固定窗口限流在配置 `REDIS_URL` 时使用 Redis（`ioredis`），否则使用内存；生产环境强制要求 `DATABASE_URL`、`REDIS_URL`、`LHS_PUBLIC_URL`、`LHS_SMTP_URL`。
+- HTTP：`/api/health`、注册/登录/登出/当前会话、邮箱验证/重发、密码忘记/重置、`/api/backgrounds/:filename`（登录后解密背景）、`/api/lobby`、昵称修改（24 小时冷却）、设置修改、好友请求/应答/删除、拉黑列表与操作、语音状态查询与 LiveKit token 签发。错误统一为 `{ error: { code, message } }`；限流返回 429 并带 `Retry-After`。
 - WebSocket `/ws`：通过会话 Cookie 在升级前鉴权；客户端发 `lobby.join`（客厅自动/指定编号、卧室空房/好友卧室）、`room.leave`、`chat.send`；服务端发 `lobby.snapshot`、`room.joined`、`room.members`、`room.left`、`chat.message`、`error`。同一账号只保留一条连接；聊天上限 300 字并有基础频率限制。
 - 房间池：默认 3 个客厅（12 人）+ 12 个卧室（6 人），上限 50 / 200；房间 ID 为 `living-01`、`bedroom-001` 等，场景键按协议列表（客厅 4 种、卧室 5 种）循环分配。好友卧室必须校验好友关系、可见性、允许加入和容量。
-- 配置：`LHS_HOST`、`LHS_PORT` / `PORT`、`LHS_LIVING_ROOMS`、`LHS_BEDROOM_ROOMS`、`LHS_SECURE_COOKIE`、`LIVEKIT_URL`、`LIVEKIT_API_KEY`、`LIVEKIT_API_SECRET`（三项必须同时设置，URL 必须是 `ws://` 或 `wss://`）、`LHS_ASSET_KEY`、`LHS_BACKGROUND_DIR`；服务端入口会加载仓库根 `.env`。session、好友、在线状态、房间占用与聊天状态全部在进程内存中，重启即丢失；暂无 PostgreSQL/Redis、邮箱验证与密码找回、登录/好友码限流、20 Hz 状态同步、CORS 与 LiveKit SFU 生产部署。Web 客户端已接入；本地 SFU 双客户端语音回归已通过。
-- 自动化测试：Node test runner + tsx，当前 22 项（认证 5、好友 3、房间/WS 5、昵称 2、语音 3、背景 4），通过 `pnpm test` 运行；Web 端已另做人工浏览器回归。
+- 配置：`LHS_HOST`、`LHS_PORT` / `PORT`、`LHS_LIVING_ROOMS`、`LHS_BEDROOM_ROOMS`、`LHS_SECURE_COOKIE`、`LHS_TRUST_PROXY`、`DATABASE_URL`、`REDIS_URL`、`LHS_PUBLIC_URL`、`LHS_SMTP_URL`、`LHS_EMAIL_FROM`、`LIVEKIT_URL`、`LIVEKIT_API_KEY`、`LIVEKIT_API_SECRET`（三项必须同时设置，URL 必须是 `ws://` 或 `wss://`）、`LHS_ASSET_KEY`、`LHS_BACKGROUND_DIR`；服务端入口会加载仓库根 `.env`，生产环境强制要求 `DATABASE_URL`、`REDIS_URL`、`LHS_PUBLIC_URL`、`LHS_SMTP_URL`。账号/会话、好友、设置与一次性令牌持久化在 PostgreSQL（开发可回退内存）；在线状态、房间占用与聊天状态仍为进程内，重启会丢失。尚未实现 20 Hz 状态同步、CORS/CSRF、真实 PostgreSQL/Redis 多节点验证与 LiveKit SFU 生产部署；生产部署脚本/模板与 Electron 套壳已提供（桌面壳已加载 Web 客户端验证；部署与打包尚未实机验证）。Web 客户端已接入；本地 SFU 双客户端语音回归已通过。
+- 自动化测试：Node test runner + tsx，当前 36 项（认证 5、好友 3、房间/WS 5、昵称 2、语音 3、背景 4、PostgreSQL 4、限流器 2、账号安全 8），通过 `pnpm test` 运行；PostgreSQL 集成测试使用 PGlite，Web 端已另做人工浏览器回归。
 
 ## 4. 实时协议
 
@@ -228,11 +230,11 @@ world.zip
 
 ## 8. 安全与隐私
 
-- 密码用 argon2；会话用 httpOnly + Secure + SameSite Cookie；CSRF 防护；接口限流。
+- 密码用 argon2；会话用 httpOnly + Secure + SameSite Cookie；接口固定窗口限流（Redis 或内存）；邮箱验证/密码重置一次性令牌；CSRF 防护尚未实现。
 - 所有输入边界用 zod；上传做类型/大小/路径/图片解码校验，图片重编码并去 EXIF。
 - UGC 脚本（后续）运行在沙盒（受限 JS/WASM），禁止文件系统与网络访问。
 - 面捕全程本地；明确权限提示与一键关闭；隐私政策说明聊天记录与语音处理。
-- Electron 壳：最小权限、CSP、禁用 Node 集成、限制导航源。
+- Electron 壳（已实现于 `apps/desktop`）：最小权限、禁用 Node 集成、`contextIsolation`/`sandbox`、限制导航源与外部链接。
 - 举报/屏蔽/禁言/下架流程；保留管理员审计日志。
 
 ### 8.1 模型副本、签发与水印（方向已定，未实现）
@@ -249,16 +251,16 @@ MVP 单机：Nginx → Web 静态 + API 反代；`server` 单容器；PostgreSQL
 
 ### 9.1 一键自托管初始化
 
-为方便官服与社区服开服，`deploy/bootstrap.sh`（P2 实现）承担首次部署编排：
+为方便官服与社区服开服，`deploy/bootstrap.sh`（脚本与 Compose 模板已提供）承担首次部署编排；下列为目标流程，管理员创建、GHCR 发布流水线与全新主机实测尚未实现：
 
 1. 预检系统、资源、端口与域名/DNS。
 2. 缺少时安装 Docker Engine + Compose 插件。
-3. 生成 `.env` 与随机密钥，渲染 Nginx / LiveKit 配置，权限设为 `600`。
+3. 生成 `.env` 与随机密钥（背景密钥 `LHS_ASSET_KEY` 必须复用现有加密密钥，不随机生成），渲染 Nginx / LiveKit 配置，权限设为 `600`。
 4. 公网模式签发 Let's Encrypt 证书；本地模式使用自签证书（localhost 可仅 HTTP）。
 5. 从 GHCR 拉取固定版本镜像，启动 Compose，等待健康检查，执行数据库迁移。
 6. 创建管理员、输出访问信息与端口清单。
 
-脚本要求幂等（不覆盖已有密钥与数据）、支持 `--dry-run`/非交互模式、先备份再升级、失败可回滚镜像。详细流程见 [DEPLOYMENT.md](DEPLOYMENT.md)。社区服镜像由 CI 构建发布，自托管者无需 Node/pnpm 构建链。
+脚本要求幂等（不覆盖已有密钥与数据）、支持 `--dry-run`/非交互模式、先备份再升级、失败可回滚镜像。详细流程见 [DEPLOYMENT.md](DEPLOYMENT.md) 与 [deploy/README.md](../deploy/README.md)。GHCR CI 流水线尚未接入；当前可本地构建或按部署配置准备镜像，自托管者无需在宿主机安装 Node/pnpm。
 
 扩展路径：
 

@@ -102,6 +102,17 @@ export const api = {
     return payload.user
   },
 
+  async requestPasswordReset(email: string): Promise<void> {
+    await request<{ ok: boolean }>('/api/auth/password/forgot', {
+      method: 'POST',
+      body: jsonBody({ email }),
+    })
+  },
+
+  async resendVerificationEmail(): Promise<void> {
+    await request<{ ok: boolean }>('/api/auth/email/verify/resend', { method: 'POST' })
+  },
+
   async logout(): Promise<void> {
     await request<void>('/api/auth/logout', { method: 'POST' })
   },

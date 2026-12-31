@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
+    />
+    <meta name="color-scheme" content="dark" />
+    <title>LiveHouseStage - Choose Server</title>
+    <style>
+      :root {
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: #111111;
+        color: #e8e8e8;
+      }
+      main {
+        width: 100%;
+        max-width: 460px;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 22px;
+        font-weight: 600;
+      }
+      .lead {
+        margin: 0 0 20px;
+        color: #a9a9a9;
+      }
+      label {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      input {
+        width: 100%;
+        padding: 10px 12px;
+        border: 1px solid #3a3a3a;
+        border-radius: 8px;
+        background: #1b1b1b;
+        color: #f2f2f2;
+        font-size: 14px;
+      }
+      input:focus {
+        outline: 2px solid #6ea8fe;
+        outline-offset: 1px;
+        border-color: #6ea8fe;
+      }
+      .hint {
+        margin: 8px 0 0;
+        font-size: 12px;
+        line-height: 1.5;
+        color: #8f8f8f;
+      }
+      .error {
+        margin: 10px 0 0;
+        font-size: 13px;
+        line-height: 1.4;
+        color: #ff8a8a;
+      }
+      .error:empty {
+        display: none;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 20px;
+      }
+      button {
+        appearance: none;
+        padding: 9px 16px;
+        border: 1px solid #3a3a3a;
+        border-radius: 8px;
+        background: #202020;
+        color: #e8e8e8;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      button:where(:hover:not(:disabled)) {
+        background: #2a2a2a;
+      }
+      button.primary {
+        border-color: #2f6feb;
+        background: #2f6feb;
+        color: #ffffff;
+      }
+      button.primary:where(:hover:not(:disabled)) {
+        background: #3b7df5;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>LiveHouseStage</h1>
+      <p class="lead">Choose the server to open.</p>
+      <form id="form" novalidate>
+        <label for="url">Server URL</label>
+        <input
+          id="url"
+          name="url"
+          type="url"
+          inputmode="url"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="https://live.example.com"
+        />
+        <p class="hint">
+          Enter the full http:// or https:// address of the Web app. The desktop shell loads it
+          directly, so sign-in and voice use this server.
+        </p>
+        <p id="default" class="hint" hidden></p>
+        <p id="error" class="error" role="alert"></p>
+        <div class="actions">
+          <button id="connect" class="primary" type="submit">Connect</button>
+          <button id="use-default" type="button" hidden>Use default</button>
+          <button id="cancel" type="button" hidden>Cancel</button>
+        </div>
+      </form>
+    </main>
+    <script>
+      ;(() => {
+        const api = window.lhsChooser
+        const form = document.getElementById('form')
+        const input = document.getElementById('url')
+        const connect = document.getElementById('connect')
+        const useDefault = document.getElementById('use-default')
+        const cancel = document.getElementById('cancel')
+        const errorBox = document.getElementById('error')
+        const defaultLine = document.getElementById('default')
+        let busy = false
+
+        function setBusy(value) {
+          busy = value
+          connect.disabled = value
+          useDefault.disabled = value
+          cancel.disabled = value
+          input.disabled = value
+        }
+
+        function showError(message) {
+          errorBox.textContent = message || ''
+        }
+
+        async function submit(value) {
+          if (busy) return
+          showError('')
+          setBusy(true)
+          try {
+            const result = await api.submit(value)
+            if (!result.ok) {
+              showError(result.error)
+              setBusy(false)
+            }
+            // On success the main process closes this window.
+          } catch {
+            showError('Could not reach the desktop shell. Please close the window and try again.')
+            setBusy(false)
+          }
+        }
+
+        form.addEventListener('submit', (event) => {
+          event.preventDefault()
+          const value = input.value.trim()
+          if (value === '') {
+            showError('Enter the server address.')
+            input.focus()
+            return
+          }
+          void submit(value)
+        })
+
+        useDefault.addEventListener('click', () => {
+          void submit(null)
+        })
+
+        cancel.addEventListener('click', () => {
+          if (busy) return
+          void api.cancel()
+        })
+
+        async function init() {
+          try {
+            const state = await api.getInitialState()
+            input.value = state.currentUrl || ''
+            if (state.defaultUrl) {
+              defaultLine.hidden = false
+              defaultLine.textContent = `Default server: ${state.defaultUrl}`
+              useDefault.hidden = false
+            }
+            if (state.canCancel) cancel.hidden = false
+            input.focus()
+            input.select()
+          } catch {
+            showError('Could not load the chooser settings.')
+          }
+        }
+
+        void init()
+      })()
+    </script>
+  </body>
+</html>

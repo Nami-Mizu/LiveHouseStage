@@ -1,7 +1,7 @@
 # TODO 与路线图
 
 状态图例：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成
-当前阶段：**P1 技术验证 · 前端骨架 + Live2D 原型；P2 官服首版与 Web 客户端已接通（进程内存储）：账号/session、好友/presence、客厅/卧室房间池与匹配、WebSocket 加入/聊天、个人中心/快捷操作页、浏览器本地通知、昵称 24 小时限改、LiveKit 语音 token 与 AES-256-GCM 加密背景解密下发，22 项自动化测试通过；持久化与 LiveKit SFU 生产部署待做，本地 SFU 双客户端语音回归已通过**（P0 已完成；Web 骨架与默认 Live2D 化身「若叶温水」已可本地运行；法务与模型签发/水印为设计草案）
+当前阶段：**P1 技术验证 · 前端骨架 + Live2D 原型；P2 官服首版与 Web 客户端已接通（PostgreSQL 持久化、Redis 限流、账号安全与邮件）：账号/session、邮箱验证/密码找回、好友/presence、客厅/卧室房间池与匹配、WebSocket 加入/聊天、个人中心/快捷操作页、浏览器本地通知、昵称 24 小时限改、LiveKit 语音 token 与 AES-256-GCM 加密背景解密下发，36 项自动化测试通过；Electron 套壳与生产部署脚本/模板已补齐（桌面壳已加载 Web 客户端验证；Electron 打包、Docker 全栈实测与 20 Hz 同步待做），本地 SFU 双客户端语音回归已通过**（P0 已完成；Web 骨架与默认 Live2D 化身「若叶温水」已可本地运行；法务与模型签发/水印为设计草案）
 多人房间、账号与好友的设计与首版实现范围见 [MULTIPLAYER.md](MULTIPLAYER.md)；服务端运行与接口见 [apps/server/README.md](../apps/server/README.md)。
 更新：2026-12-31
 
@@ -15,7 +15,7 @@
 - [x] 技术栈与环境（见 [TECH_STACK.md](TECH_STACK.md)）
 - [x] 创建仓库骨架与文档
 - [x] **许可证最终确认**：代码 PolyForm Noncommercial 1.0.0，内容 CC-BY-NC-SA 4.0（见 [LICENSING.md](LICENSING.md)）
-- [x] 自托管：服务端提供一键初始化脚本，自动准备环境并启动（设计见 [DEPLOYMENT.md](DEPLOYMENT.md)，P2 实现）
+- [~] 自托管：一键初始化脚本与部署模板已提供（见 [DEPLOYMENT.md](DEPLOYMENT.md)、[deploy/README.md](../deploy/README.md)）；全新主机实测待做
 - [x] 配置 Git 提交身份（`user.name` / `user.email`）并做首次提交
 - [x] 创建公开 GitHub 仓库（`Nami-Mizu/LiveHouseStage`）并首次推送
 - [ ] Live2D Cubism SDK 授权核对（授权档位、营收门槛、署名、发布许可）并记录
@@ -50,7 +50,7 @@
 
 ### S3 状态中转
 
-- [~] Fastify + WebSocket 最小服务：首版已实现账号/session、好友/presence、客厅/卧室房间池与 4 类加入意图、房间成员与聊天（`apps/server`，进程内存储）；Web 房间/聊天与 LiveKit token 已接入，20Hz 房间状态同步待做
+- [~] Fastify + WebSocket 最小服务：首版已实现账号/session、邮箱验证/密码找回/限流、好友/presence、客厅/卧室房间池与 4 类加入意图、房间成员与聊天（`apps/server`；账号/好友/设置/令牌持久化到 PostgreSQL，在线状态与房间仍内存）；Web 房间/聊天与 LiveKit token 已接入，20Hz 房间状态同步待做
 - [ ] 客户端 20Hz 位置 + 动作 + 表情参数，msgpack 编码；服务端校验与广播
 - [ ] 12 个模拟客户端压测 10 分钟（客厅上限，可按 16 留余量）：CPU、带宽、断线重连
 - [~] 协议 schema 抽到 `packages/protocol`：账号/大厅/房间/聊天/昵称/语音凭证已抽离；20Hz 状态、动作/表情与更多语音事件待补
@@ -72,9 +72,9 @@
 
 ### S6 桌面壳
 
-- [ ] Electron 载入 Web 地址；Windows 与 Linux 构建产物
-- [ ] 麦克风、摄像头权限正常；`nodeIntegration: false` + `contextIsolation: true`
-- [ ] Windows NSIS、Linux AppImage/deb 冒烟；自动更新评估
+- [~] Electron 套壳载入 Web 地址、导航/外部链接策略、单实例、服务器切换与安全窗口已实现（`apps/desktop`）；桌面壳已加载 Web 客户端验证，Windows/Linux 构建产物未验证
+- [~] 麦克风权限仅允许配置源；摄像头权限未接入/验证；`nodeIntegration: false` + `contextIsolation: true` + `sandbox: true`
+- [~] Windows NSIS、Linux AppImage/deb 打包配置已提供；实际打包、冒烟与自动更新评估待做
 
 ### S7 文字气泡主题
 
@@ -94,24 +94,24 @@
 
 ### 基础工程
 
-- [~] pnpm monorepo：apps/web、apps/server、packages/protocol 已创建；apps/desktop、packages/world-format、packages/avatar-runtime 待建
+- [~] pnpm monorepo：apps/web、apps/server、apps/desktop、packages/protocol 已创建；packages/world-format、packages/avatar-runtime 待建
 - [~] TS strict、Biome 已启用；服务端使用 Node test runner + tsx，Vitest 与 CI（lint / typecheck / test / build）待补
 - [x] 环境变量与 `.env.example`
 - [ ] 日志规范与基础错误上报
 
 ### 账号与资料
 
-- [~] 官服本地账号系统：首版已实现邮箱 + 密码注册 / 登录 / 登出、Argon2id、HttpOnly + SameSite 会话 Cookie（生产默认 Secure）与好友码；Web 已接入；进程内存储待替换为持久化
+- [~] 官服本地账号系统：已实现邮箱 + 密码注册 / 登录 / 登出、Argon2id、HttpOnly + SameSite 会话 Cookie（生产默认 Secure）、好友码、PostgreSQL 持久化（本地回退内存）、邮箱验证/密码找回（一次性令牌）、SMTP/控制台邮件与邮件 HTML 页面；Web 已接入；CORS/CSRF 等风控加固待补
 - [ ] 社区服可开关账号/好友模块；不共享官服账号与好友关系
 - [ ] 游客体验（先访客进入再绑定账号，待确认；官服首版建议要求登录）
 - [~] 昵称（官服内唯一、24 小时限改）、好友码、拉黑 API 已实现，Web 昵称编辑与好友界面已接入；头像 / 个人简介 / 名牌 / 举报与拉黑界面待补
-- [ ] 速率限制与基础风控（Redis）；当前仅聊天有基础频率限制，好友码查询与登录限流待补
+- [~] 速率限制与基础风控（Redis）：注册/登录/邮箱验证/重发/忘记密码/重置密码/好友码/好友请求固定窗口限流已实现（Redis 或内存回退）；CORS/CSRF、多节点风控与更细粒度策略待补
 
 ### 好友与在线状态
 
-- [~] 好友码添加、请求/接受/删除、拉黑已在首版服务端实现（内存存储）；Web 好友请求/同意/删除界面已接入，持久化、好友码查询限流与拉黑界面待补
-- [~] 在线状态（在线 / 所在房间，卧室可见性由好友设置控制）与 WebSocket 推送已在首版用内存实现；Redis 持久化与多节点待补
-- [~] 好友可见性、隐身与“允许好友加入我的卧室”设置已在首版实现并由服务端校验；Web 设置界面已接入，持久化待补
+- [~] 好友码添加、请求/接受/删除、拉黑已在首版服务端实现并持久化到 PostgreSQL；好友码查询与好友请求限流已实现。Web 好友请求/同意/删除界面已接入，拉黑界面待补
+- [~] 在线状态（在线 / 所在房间，卧室可见性由好友设置控制）与 WebSocket 推送已在首版用内存房间状态实现；Redis 持久化与多节点待补（账号/好友数据已持久化）
+- [~] 好友可见性、隐身与“允许好友加入我的卧室”设置已在首版实现并由服务端校验，已持久化到 PostgreSQL；Web 设置界面已接入
 - [~] 大厅 snapshot 已提供好友当前所在房间（好友卧室指其当前所在卧室）；Web 大厅好友页已展示并可前往，待双客户端回归
 
 ### 化身
@@ -168,18 +168,18 @@
 ### 客户端发行
 
 - [ ] Web 生产构建与 HTTPS 部署（Nginx）
-- [ ] Electron Windows / Linux 打包；应用名、图标、协议、自动更新评估
+- [~] Electron Windows / Linux 打包配置；应用名、图标、协议、自动更新评估与安装包验证待做
 - [ ] 启动页 / 版本检查 / 断线提示 / 服务器地址配置
 
 ### 官服与运维
 
-- [ ] Ubuntu 24.04 Docker Compose：nginx、server、livekit、postgres、redis
-- [ ] `deploy/bootstrap.sh` 一键初始化：全新 Ubuntu/Debian 自动安装 Docker/Compose、生成密钥与配置、拉取镜像、启动迁移与健康检查
-- [ ] `deploy/update.sh` 一键升级：备份、迁移、健康检查、失败回滚；重复执行幂等
+- [~] Ubuntu 24.04 Docker Compose：nginx、server、livekit、postgres、redis、mailpit、certbot 文件已提供；未在 Docker 实测
+- [~] `deploy/bootstrap.sh` 一键初始化：脚本已实现并通过 `bash -n`/`--dry-run`；未在全新主机实际执行
+- [~] `deploy/update.sh` 一键升级/回滚：脚本已实现；未实际演练
 - [ ] GHCR 镜像与 Release 发行包（含部署模板、`bootstrap.sh` 与校验文件）
-- [ ] 本地局域网模式与公网域名模式均实际跑通；提供自托管快速开始文档
-- [ ] HTTPS + 证书续期；防火墙/安全组端口；LiveKit UDP 端口
-- [ ] 数据库迁移、备份恢复演练、日志轮转、进程重启策略
+- [ ] 本地局域网模式与公网域名模式均实际跑通；自托管快速开始文档已提供（deploy/README.md），待实测背书
+- [~] HTTPS + 证书续期；防火墙/安全组端口；LiveKit UDP 端口：Nginx/LiveKit 模板已提供，防火墙与真实证书流程待验证
+- [~] 数据库迁移、备份恢复演练、日志轮转、进程重启策略：自动迁移与 backup/restore 脚本已提供；恢复演练与日志轮转待验证
 - [ ] 监控：在线人数、房间数、CPU/内存、错误率与告警
 - [ ] 测试服 / 生产服分离；发布脚本
 
@@ -200,7 +200,7 @@
 ### 测试
 
 - [~] 多客户端端到端：登录 → 大厅匹配 / 指定客厅 / 好友卧室 → 移动 / 语音 / 聊天 / 气泡（已完成单客户端页面回归与双客户端房间语音回归；多客户端移动/好友卧室待补）
-- [~] 账号与好友回归：首版服务端已覆盖注册登录、Cookie、登出/重新登录、WS 鉴权、好友请求/同意/拒绝/删除/拉黑、隐身与允许加入、无空卧室路径（当前 22 项测试，含背景密钥与解密路由）；Web 已做单客户端浏览器回归（含加密背景页面），多客户端与更多异常路径待补
+- [~] 账号与好友回归：首版服务端 36 项测试覆盖注册登录、Cookie、登出/重新登录、WS 鉴权、邮箱验证/密码找回、限流、好友请求/同意/拒绝/删除/拉黑、隐身与允许加入、无空卧室路径、背景密钥与解密路由、PostgreSQL 迁移与一次性令牌（PGlite）；Web 已做单客户端浏览器回归（含加密背景页面），多客户端与更多异常路径待补
 - [~] 房间规则回归：首版已覆盖客厅最多人数匹配 / 指定编号、卧室只匹配空房、房间人数上限、好友卧室校验与聊天；高并发加入不可超员与多节点测试待补
 - [ ] 稳定性压测 2 小时：至少覆盖客厅 12 人与多房间；如按配置上限 50 客厅 / 200 卧室满员（约 1800 人）压测，需另立多节点与容量方案
 - [ ] 性能基线：帧率、首屏加载、语音延迟

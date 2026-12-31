@@ -24,6 +24,12 @@ export interface ServerConfig {
   livingRooms: number
   bedroomRooms: number
   secureCookie: boolean
+  databaseUrl: string | null
+  redisUrl: string | null
+  trustProxy: boolean
+  publicWebUrl: string
+  smtpUrl: string | null
+  emailFrom: string
   livekit: LiveKitConfig | null
   backgrounds: BackgroundConfig | null
 }
@@ -60,6 +66,25 @@ function readBoolean(value: string | undefined, fallback: boolean): boolean {
     return false
   }
   throw new Error(`无法解析布尔配置值 ${JSON.stringify(value)}`)
+}
+
+function readOptionalUrl(env: NodeJS.ProcessEnv, name: string, protocols: string[]): string | null {
+  const raw = (env[name] ?? '').trim()
+  if (raw === '') {
+    return null
+  }
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    throw new Error(`${name} 不是合法的 URL`)
+  }
+  if (!protocols.includes(url.protocol)) {
+    throw new Error(
+      `${name} 必须以 ${protocols.map((protocol) => `${protocol}//`).join(' 或 ')} 开头`,
+    )
+  }
+  return raw
 }
 
 function readLiveKitConfig(env: NodeJS.ProcessEnv): LiveKitConfig | null {
@@ -100,8 +125,27 @@ function readBackgroundConfig(env: NodeJS.ProcessEnv): BackgroundConfig | null {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
+  const databaseUrl = readOptionalUrl(env, 'DATABASE_URL', ['postgres:', 'postgresql:'])
+  const redisUrl = readOptionalUrl(env, 'REDIS_URL', ['redis:', 'rediss:'])
+  const productionPublicUrl = readOptionalUrl(env, 'LHS_PUBLIC_URL', ['http:', 'https:'])
+  const smtpUrl = readOptionalUrl(env, 'LHS_SMTP_URL', ['smtp:', 'smtps:'])
+  if (env.NODE_ENV === 'production') {
+    if (databaseUrl === null) {
+      throw new Error('生产环境必须设置 DATABASE_URL，不能使用内存存储')
+    }
+    if (redisUrl === null) {
+      throw new Error('生产环境必须设置 REDIS_URL，不能使用内存限流')
+    }
+    if (productionPublicUrl === null) {
+      throw new Error('生产环境必须设置 LHS_PUBLIC_URL，用于生成账号邮件链接')
+    }
+    if (smtpUrl === null) {
+      throw new Error('生产环境必须设置 LHS_SMTP_URL，用于发送账号邮件')
+    }
+  }
+
   return {
-    host: (env.LHS_HOST ?? '').trim() || '0.0.0.0',
+    host: env.LHS_HOST?.trim() || '0.0.0.0',
     port: readInteger(env, ['LHS_PORT', 'PORT'], 8787, 1, 65535, 'PORT'),
     livingRooms: readInteger(
       env,
@@ -120,6 +164,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       'LHS_BEDROOM_ROOMS',
     ),
     secureCookie: readBoolean(env.LHS_SECURE_COOKIE, env.NODE_ENV === 'production'),
+    databaseUrl,
+    redisUrl,
+    trustProxy: readBoolean(env.LHS_TRUST_PROXY, false),
+    publicWebUrl: productionPublicUrl ?? 'http://localhost:5173',
+    smtpUrl,
+    emailFrom: env.LHS_EMAIL_FROM?.trim() || 'LiveHouseStage <no-reply@localhost>',
     livekit: readLiveKitConfig(env),
     backgrounds: readBackgroundConfig(env),
   }

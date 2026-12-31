@@ -7,22 +7,26 @@ import { withTestServer } from './helpers.ts'
 
 type ErrorBody = { error: { code: string; message: string } }
 
-function assertAppError(fn: () => unknown, code: string, statusCode: number): void {
-  assert.throws(
-    fn,
+async function assertAppError(
+  promise: Promise<unknown>,
+  code: string,
+  statusCode: number,
+): Promise<void> {
+  await assert.rejects(
+    promise,
     (error: unknown) =>
       error instanceof AppError && error.code === code && error.statusCode === statusCode,
   )
 }
 
-test('MemoryStore enforces a 24-hour nickname cooldown and keeps nicknames unique', () => {
+test('MemoryStore enforces a 24-hour nickname cooldown and keeps nicknames unique', async () => {
   const store = new MemoryStore()
-  const alice = store.createUser({
+  const alice = await store.createUser({
     email: 'alice@example.com',
     nickname: 'Alice',
     passwordHash: 'hash',
   })
-  const bob = store.createUser({
+  const bob = await store.createUser({
     email: 'bob@example.com',
     nickname: 'Bob',
     passwordHash: 'hash',
@@ -30,48 +34,46 @@ test('MemoryStore enforces a 24-hour nickname cooldown and keeps nicknames uniqu
   const startedAt = Date.parse('2026-01-01T00:00:00.000Z')
 
   assert.equal(store.toSelfUser(alice).nicknameChangedAt, null)
-  assertAppError(
-    () => store.updateNickname(alice.id, 'Alice', startedAt),
+  await assertAppError(
+    store.updateNickname(alice.id, 'Alice', startedAt),
     'NICKNAME_UNCHANGED',
     400,
   )
-  assertAppError(
-    () => store.updateNickname('missing-user', 'Ghost', startedAt),
+  await assertAppError(
+    store.updateNickname('missing-user', 'Ghost', startedAt),
     'USER_NOT_FOUND',
     404,
   )
 
-  const firstChange = store.updateNickname(alice.id, ' Alice2 ', startedAt)
+  const firstChange = await store.updateNickname(alice.id, ' Alice2 ', startedAt)
   assert.equal(firstChange.nickname, 'Alice2')
   assert.equal(firstChange.nicknameChangedAt, new Date(startedAt).toISOString())
-  assert.equal(store.getUserById(alice.id)?.nickname, 'Alice2')
+  assert.equal((await store.getUserById(alice.id))?.nickname, 'Alice2')
 
   // The old nickname lookup is released after a successful change.
-  assert.doesNotThrow(() =>
-    store.createUser({
-      email: 'carol@example.com',
-      nickname: 'Alice',
-      passwordHash: 'hash',
-    }),
-  )
+  await store.createUser({
+    email: 'carol@example.com',
+    nickname: 'Alice',
+    passwordHash: 'hash',
+  })
 
-  assertAppError(
-    () => store.updateNickname(alice.id, 'Alice3', startedAt + NICKNAME_CHANGE_COOLDOWN_MS - 1),
+  await assertAppError(
+    store.updateNickname(alice.id, 'Alice3', startedAt + NICKNAME_CHANGE_COOLDOWN_MS - 1),
     'NICKNAME_CHANGE_TOO_SOON',
     429,
   )
-  assertAppError(
-    () => store.updateNickname(alice.id, 'bob', startedAt + NICKNAME_CHANGE_COOLDOWN_MS),
+  await assertAppError(
+    store.updateNickname(alice.id, 'bob', startedAt + NICKNAME_CHANGE_COOLDOWN_MS),
     'NICKNAME_TAKEN',
     409,
   )
-  assertAppError(
-    () => store.updateNickname(bob.id, 'alice2', startedAt + NICKNAME_CHANGE_COOLDOWN_MS),
+  await assertAppError(
+    store.updateNickname(bob.id, 'alice2', startedAt + NICKNAME_CHANGE_COOLDOWN_MS),
     'NICKNAME_TAKEN',
     409,
   )
 
-  const secondChange = store.updateNickname(
+  const secondChange = await store.updateNickname(
     alice.id,
     'Alice3',
     startedAt + NICKNAME_CHANGE_COOLDOWN_MS,

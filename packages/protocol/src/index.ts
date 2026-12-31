@@ -24,6 +24,8 @@ export const CHAT_MAX_LENGTH = 300
 export const NICKNAME_CHANGE_COOLDOWN_HOURS = 24
 export const NICKNAME_CHANGE_COOLDOWN_MS = NICKNAME_CHANGE_COOLDOWN_HOURS * 60 * 60 * 1000
 export const VOICE_TOKEN_TTL_SECONDS = 2 * 60 * 60
+export const EMAIL_VERIFICATION_TTL_HOURS = 24
+export const PASSWORD_RESET_TTL_HOURS = 1
 
 export const LIVING_SCENE_KEYS = [
   'livingroom-day',
@@ -56,6 +58,7 @@ export interface SelfUser {
   settings: UserSettings
   createdAt: string
   nicknameChangedAt: string | null
+  emailVerifiedAt: string | null
 }
 
 export interface UserPublic {
@@ -203,6 +206,19 @@ export const registerSchema = z.object({
 export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1, '请输入密码').max(128, '密码最多 128 位'),
+})
+
+export const verifyEmailSchema = z.object({
+  token: z.string().trim().min(16, '验证链接无效').max(512, '验证链接无效'),
+})
+
+export const passwordForgotSchema = z.object({
+  email: emailSchema,
+})
+
+export const passwordResetSchema = z.object({
+  token: z.string().trim().min(16, '重置链接无效').max(512, '重置链接无效'),
+  password: passwordSchema,
 })
 
 export const friendCodeSchema = z

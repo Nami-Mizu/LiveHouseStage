@@ -1,0 +1,222 @@
+# LiveHouseStage production stack.
+#
+# Run through deploy/bootstrap.sh and deploy/update.sh, or from this directory:
+#   docker compose --env-file .env up -d
+#
+# All secrets and tunables come from deploy/.env (see .env.example). All
+# persistent data lives below LHS_DATA_DIR. PostgreSQL, Redis, the API server
+# and LiveKit's signaling port are NOT published on the host: only nginx
+# (80/443), LiveKit's RTC ports and the loopback-only Mailpit UI are.
+name: livehousestage
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-livehousestage}
+      POSTGRES_USER: ${POSTGRES_USER:-livehousestage}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+    volumes:
+      - ${LHS_DATA_DIR:?set LHS_DATA_DIR in deploy/.env}/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    logging: *default-logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in deploy/.env}
+      # redis-cli reads this for the healthcheck without putting the password
+      # in the healthcheck command line.
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?set REDIS_PASSWORD in deploy/.env}
+    command:
+      - sh
+      - -c
+      - exec redis-server --appendonly yes --save 60 1 --requirepass "$$REDIS_PASSWORD"
+    volumes:
+      - ${LHS_DATA_DIR:?set LHS_DATA_DIR in deploy/.env}/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    logging: *default-logging
+
+  livekit:
+    # LiveKit's official image. Pin a concrete version/digest for reproducible
+    # production upgrades; see deploy/README.md.
+    image: livekit/livekit-server:latest
+    restart: unless-stopped
+    # The rendered config contains the API secret and stays mode 0600 on the
+    # host. Run LiveKit as root (the same principal that starts nginx and
+    # certbot) so it can read the bind mount regardless of the default user
+    # in the upstream image.
+    user: "0:0"
+    command: ["--config", "/etc/livekit.yaml"]
+    environment:
+      # Used by the container's healthcheck only.
+      LIVEKIT_HEALTHCHECK_URL: http://127.0.0.1:7880/
+    volumes:
+      - ${LHS_DATA_DIR:?set LHS_DATA_DIR in deploy/.env}/livekit/livekit.yaml:/etc/livekit.yaml:ro
+    ports:
+      # Signaling (7880/tcp) stays private; nginx proxies it at /livekit/.
+      - "7881:7881/tcp"
+      - "7881:7881/udp"
+      # Must match rtc.port_range_start/end in livekit.yaml.
+      - "50000-50100:50000-50100/udp"
+    healthcheck:
+      test: ["CMD-SHELL", 'wget -q -O /dev/null "$$LIVEKIT_HEALTHCHECK_URL" || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    logging: *default-logging
+
+  mailpit:
+    # Bundled SMTP capture. The API server's LHS_SMTP_URL defaults to it. It is
+    # not a replacement for a real outbound relay in production; configure an
+    # external SMTP URL in deploy/.env when account emails must be delivered.
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    environment:
+      MP_MAX_MESSAGES: "500"
+    ports:
+      # Bound to loopback on purpose; never expose the mail UI publicly.
+      - "127.0.0.1:${LHS_MAILPIT_UI_PORT:-8025}:8025"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8025/livez || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    logging: *default-logging
+
+  server:
+    image: ${LHS_SERVER_IMAGE:-livehousestage-server}:${LHS_VERSION:-local}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.server
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      LHS_HOST: 0.0.0.0
+      LHS_PORT: "8787"
+      DATABASE_URL: postgres://${POSTGRES_USER:-livehousestage}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}@postgres:5432/${POSTGRES_DB:-livehousestage}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in deploy/.env}@redis:6379/0
+      LHS_PUBLIC_URL: ${LHS_PUBLIC_URL:?set LHS_PUBLIC_URL in deploy/.env}
+      LHS_SMTP_URL: ${LHS_SMTP_URL:?set LHS_SMTP_URL in deploy/.env}
+      LHS_EMAIL_FROM: ${LHS_EMAIL_FROM:-LiveHouseStage <no-reply@localhost>}
+      LHS_ASSET_KEY: ${LHS_ASSET_KEY:?set LHS_ASSET_KEY in deploy/.env - existing background-encryption key}
+      LHS_BACKGROUND_DIR: /app/content/backgrounds
+      LHS_LIVING_ROOMS: ${LHS_LIVING_ROOMS:-12}
+      LHS_BEDROOM_ROOMS: ${LHS_BEDROOM_ROOMS:-8}
+      LHS_SECURE_COOKIE: ${LHS_SECURE_COOKIE:-true}
+      LHS_TRUST_PROXY: ${LHS_TRUST_PROXY:-true}
+      LIVEKIT_URL: ${LIVEKIT_URL:?set LIVEKIT_URL in deploy/.env}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY in deploy/.env}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET in deploy/.env}
+    expose:
+      - "8787"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8787/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    stop_grace_period: 30s
+    logging: *default-logging
+
+  web:
+    image: ${LHS_WEB_IMAGE:-livehousestage-web}:${LHS_VERSION:-local}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+    restart: unless-stopped
+    environment:
+      # Substituted into deploy/nginx/default.conf by the nginx entrypoint.
+      LHS_DOMAIN: ${LHS_DOMAIN:?set LHS_DOMAIN in deploy/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ${LHS_DATA_DIR:?set LHS_DATA_DIR in deploy/.env}/certs/letsencrypt:/etc/letsencrypt:ro
+      - ${LHS_DATA_DIR:?set LHS_DATA_DIR in deploy/.env}/certs/webroot:/var/www/certbot:ro
+    depends_on:
+      server:
+        condition: service_healthy
+      livekit:
+        condition: service_started
+    healthcheck:
+      # -k accepts the local-mode self-signed certificate and the local mode
+      # uses the same 443 listener. The image installs curl for this check.
+      test: ["CMD", "curl", "-fsS", "-k", "-o", "/dev/null", "https://127.0.0.1/"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    logging: *default-logging
+
+  certbot:
+    image: certbot/certbot:latest
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        trap 'exit 0' TERM INT
+        while :; do
+          certbot renew --webroot --webroot-path /var/www/certbot --non-interactive --quiet || echo "[certbot] renewal failed; will retry" >&2
+          sleep 12h &
+          wait $$! || true
+        done
+    volumes:
+      - ${LHS_DATA_DIR:?set LHS_DATA_DIR in deploy/.env}/certs/letsencrypt:/etc/letsencrypt
+      - ${LHS_DATA_DIR:?set LHS_DATA_DIR in deploy/.env}/certs/webroot:/var/www/certbot
+    depends_on:
+      web:
+        condition: service_started
+    logging: *default-logging
+
+  # One-off initial issuance for public mode. Enabled only with
+  # `docker compose --profile init run --rm certbot-init` (bootstrap does this
+  # after stopping web if necessary, because it binds host port 80).
+
+  certbot-init:
+    image: certbot/certbot:latest
+    profiles: ["init"]
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        exec certbot certonly --standalone --non-interactive --agree-tos \
+          --email "$$LHS_ACME_EMAIL" --domain "$$LHS_DOMAIN" --cert-name "$$LHS_DOMAIN"
+    environment:
+      LHS_DOMAIN: ${LHS_DOMAIN:?set LHS_DOMAIN in deploy/.env}
+      LHS_ACME_EMAIL: ${LHS_ACME_EMAIL:?set LHS_ACME_EMAIL in deploy/.env}
+    ports:
+      - "80:80"
+    volumes:
+      - ${LHS_DATA_DIR:?set LHS_DATA_DIR in deploy/.env}/certs/letsencrypt:/etc/letsencrypt
+    logging: *default-logging

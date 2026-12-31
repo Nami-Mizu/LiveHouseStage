@@ -1,0 +1,16 @@
+# Keep the Docker build context small and free of local secrets/build output.
+.git
+.gitignore
+.github
+**/node_modules
+**/dist
+**/coverage
+**/.vite
+**/.turbo
+**/.env
+**/.env.*
+**/.DS_Store
+**/*.log
+deploy/.data
+deploy/backups
+content/tmp

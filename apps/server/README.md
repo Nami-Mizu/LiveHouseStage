@@ -1,6 +1,6 @@
 # LiveHouseStage 服务端（首版）
 
-基于 Fastify 5、`@fastify/cookie` 与 `@fastify/websocket` 的官服首版服务端：邮箱账号/session、昵称（24 小时限改）、好友与在线状态、客厅/卧室房间池与匹配、房间 WebSocket 加入/离开和文字聊天、LiveKit 语音凭证签发，以及 AES-256-GCM 加密背景的登录后解密下发。本版只用于开发与协议验证，**不是生产部署版本**。
+基于 Fastify 5、`@fastify/cookie` 与 `@fastify/websocket` 的官服首版服务端：邮箱账号/session、邮箱验证与密码找回、昵称（24 小时限改）、好友与在线状态、客厅/卧室房间池与匹配、房间 WebSocket 加入/离开和文字聊天、LiveKit 语音凭证签发，以及 AES-256-GCM 加密背景的登录后解密下发。默认本地开发可使用内存存储；配置 `DATABASE_URL` 后写入 PostgreSQL，配置 `REDIS_URL` 后使用 Redis 限流；生产部署强制要求 PostgreSQL、Redis、SMTP 与公开 Web 地址。
 
 ## 运行
 
@@ -19,7 +19,7 @@ pnpm typecheck       # 全仓库类型检查
 curl http://127.0.0.1:8787/api/health
 ```
 
-服务端目录：`src/index.ts` 入口、`app.ts` 组装、`config.ts` 配置、`http.ts` HTTP 与 `/ws` 路径、`realtime.ts` WebSocket/大厅广播、`rooms.ts` 房间池、`store.ts` 内存存储、`auth.ts` 密码与会话、`voice.ts` LiveKit token 签发、`backgrounds.ts` 背景清单与解密、`errors.ts` 错误类型；共享类型和 zod schema 在 [`packages/protocol`](../../packages/protocol/src/index.ts)。
+服务端目录：`src/index.ts` 入口、`app.ts` 组装、`config.ts` 配置、`http.ts` HTTP 与 `/ws` 路径、`realtime.ts` WebSocket/大厅广播、`rooms.ts` 房间池、`store.ts` 存储接口与内存实现、`postgres-store.ts` PostgreSQL 实现、`database.ts` SQL 连接、`migrations.ts` 与 `migrations/` 迁移脚本、`rate-limit.ts` Redis/内存限流、`email.ts` SMTP/控制台邮件、`account.ts` 验证与密码重置流程、`auth-pages.ts` 邮件链接 HTML 页面、`auth.ts` 密码与会话、`voice.ts` LiveKit token 签发、`backgrounds.ts` 背景清单与解密、`errors.ts` 错误类型；共享类型和 zod schema 在 [`packages/protocol`](../../packages/protocol/src/index.ts)。
 
 ## 配置
 
@@ -30,45 +30,61 @@ curl http://127.0.0.1:8787/api/health
 | `LHS_LIVING_ROOMS` | `3` | 客厅数量，1–50 |
 | `LHS_BEDROOM_ROOMS` | `12` | 卧室数量，0–200 |
 | `LHS_SECURE_COOKIE` | `NODE_ENV === 'production'` | 是否给会话 Cookie 加 `Secure` |
+| `LHS_TRUST_PROXY` | `false` | 位于可信反向代理（如 Nginx）之后时设为 `true`，以便按真实客户端 IP 限流 |
+| `DATABASE_URL` | 未设置 | `postgres://` 或 `postgresql://`。配置后使用 PostgreSQL，启动时自动执行迁移；生产环境必填，未配置时本地回退内存存储 |
+| `REDIS_URL` | 未设置 | `redis://` 或 `rediss://`。配置后使用 Redis 做固定窗口限流；生产环境必填，未配置时使用内存限流 |
+| `LHS_PUBLIC_URL` | `http://localhost:5173`（开发） | 发送邮件时拼接验证/重置链接的公开 Web 地址；生产环境必填 |
+| `LHS_SMTP_URL` | 未设置 | SMTP 连接串（如 `smtps://user:pass@host:465`）；配置后发送真实邮件，未配置时开发模式写入日志；生产环境必填 |
+| `LHS_EMAIL_FROM` | `LiveHouseStage <no-reply@localhost>` | 账号邮件发件人 |
 | `LHS_ASSET_KEY` | 未设置 | 背景解密密钥，32 字节的标准 base64；必须与已加密背景配套。未设置时背景接口返回 503，客户端回退渐变 |
 | `LHS_BACKGROUND_DIR` | 仓库 `content/backgrounds` | 加密背景与 `manifest.json` 所在目录 |
 | `LIVEKIT_URL` | 未设置 | LiveKit SFU 地址，必须以 `ws://` 或 `wss://` 开头 |
 | `LIVEKIT_API_KEY` | 未设置 | LiveKit API Key |
 | `LIVEKIT_API_SECRET` | 未设置 | LiveKit API Secret（只应保存在服务端） |
 
-非法整数或布尔值会在启动时抛出错误。三项 `LIVEKIT_*` 必须同时配置或全部留空，只配置一部分会在启动时报错。服务端入口启动时会加载仓库根目录 `.env`（存在时；已有进程环境变量优先），可参考 [`.env.example`](../../.env.example)。`LIVEKIT_*` 和 `LHS_ASSET_KEY` 都可以放在该文件中，均不入库。
+非法整数、布尔值或 URL 协议会在启动时抛出错误。三项 `LIVEKIT_*` 必须同时配置或全部留空，只配置一部分会在启动时报错。`NODE_ENV=production` 时还必须设置 `DATABASE_URL`、`REDIS_URL`、`LHS_PUBLIC_URL` 和 `LHS_SMTP_URL`，否则拒绝启动。服务端入口启动时会加载仓库根目录 `.env`（存在时；已有进程环境变量优先），可参考 [`.env.example`](../../.env.example)。数据库/Redis/SMTP、`LHS_ASSET_KEY` 与 `LIVEKIT_*` 都只放在本机或服务器环境，不入库。
 
-## 存储与会话
+## 存储、会话与账号安全
 
-- 账号、密码哈希、session、好友、拉黑、设置、房间占用和聊天状态全部保存在**进程内存**中；重启服务即全部丢失。尚未接入 PostgreSQL 与 Redis。
+- 配置 `DATABASE_URL` 时使用 `PostgresStore`，启动时自动执行 `apps/server/migrations/*.sql`；未配置时回退 `MemoryStore`（仅限本地与测试）。账号、密码哈希、session、好友、拉黑、设置以及邮箱验证/密码重置一次性令牌持久化在 PostgreSQL。当前在线状态、房间占用、聊天与 WebSocket 连接仍是进程内状态，重启会清空；Redis 用于限流，不保存会话或房间状态。
 - 密码使用 Argon2id（`@node-rs/argon2` 默认参数）。session token 为随机值，服务端只保存其 SHA-256；Cookie 名 `lhs_session`，HttpOnly、SameSite=Lax、30 天，生产环境默认加 `Secure`。
-- 会话 Cookie 同时用于 HTTP 与 `/ws` 握手鉴权。尚未实现 CORS、CSRF 防护、邮箱验证、密码找回、登录/好友码限流；不要把本版直接暴露到公网。
+- 会话 Cookie 同时用于 HTTP 与 `/ws` 握手鉴权。
+- 限流采用固定窗口：注册 30/小时/IP、登录 20/15 分钟/IP+邮箱、邮箱验证 20/15 分钟/IP、重发验证 5/小时/账号、忘记密码 5/小时/IP+邮箱、重置密码 10/15 分钟/IP、好友码查询 30/10 分钟/账号、好友请求 20/小时/账号。超限返回 429 `RATE_LIMITED` 并带 `Retry-After`。配置 `REDIS_URL` 时跨进程共享；Redis 出错时降级到进程内限流并记录日志。
+- 注册成功即签发会话并发送验证邮件，邮件发送失败只记录日志、不阻断注册；登录不强制要求邮箱已验证。验证令牌 24 小时有效、一次性，成功后 `SelfUser.emailVerifiedAt` 有值。登录后可 `POST /api/auth/email/verify/resend` 重发，已验证返回 409，发送失败返回 503。
+- 忘记密码对未知邮箱同样返回 202，不泄露账号是否存在；重置令牌 1 小时有效、一次性，重置成功后撤销该账号全部会话并断开 WebSocket。邮件中的验证/重置链接由 `LHS_PUBLIC_URL` 拼成，直接打开服务端 HTML 页面。
+- 尚未实现 CORS 与 CSRF 防护（当前依赖 SameSite=Lax Cookie）；不要把内存/开发模式直接暴露到公网。
 
 ## HTTP API
 
-除健康检查与认证接口外，以下接口都要求有效会话 Cookie。错误统一返回 `{ "error": { "code": "...", "message": "..." } }`。
+除健康检查、认证接口和邮件链接页面外，以下接口都要求有效会话 Cookie。错误统一返回 `{ "error": { "code": "...", "message": "..." } }`；触发限流时额外带 `Retry-After`。
 
 | 方法与路径 | 说明 |
 |---|---|
 | `GET /api/health` | `{ ok: true }` |
-| `POST /api/auth/register` | 注册并设置 Cookie；body `{ email, password, nickname }`；成功后返回 201 `{ user }` |
+| `POST /api/auth/register` | 注册、设置 Cookie 并发送验证邮件；body `{ email, password, nickname }`；成功后返回 201 `{ user }` |
 | `POST /api/auth/login` | 邮箱 + 密码登录并设置 Cookie；返回 `{ user }` |
 | `POST /api/auth/logout` | 删除 session、清除 Cookie、断开该账号的 WebSocket；204 |
 | `GET /api/auth/session` | 返回 `{ user }` 或 `{ user: null }` |
+| `POST /api/auth/email/verify` | body `{ token }`；验证邮箱并返回 `{ user }`；令牌一次性、24 小时后过期 |
+| `POST /api/auth/email/verify/resend` | 为当前登录账号重发验证邮件；202 `{ ok: true }`；已验证 409 `EMAIL_ALREADY_VERIFIED`，发送失败 503 |
+| `POST /api/auth/password/forgot` | body `{ email }`；202 `{ ok: true }`，不区分邮箱是否已注册 |
+| `POST /api/auth/password/reset` | body `{ token, password }`；重置成功后撤销该账号全部 session、清除 Cookie 并断开 WebSocket |
+| `GET /api/auth/email/verify?token=` | 邮箱验证链接的 HTML 结果页（成功/失败）；令牌不合法时仍返回 HTML |
+| `GET /api/auth/password/reset?token=` | 密码重置链接的 HTML 表单；页面脚本向 `POST /api/auth/password/reset` 提交新密码 |
 | `GET /api/backgrounds/:filename` | 返回登录用户可用的背景解密字节；文件名需带 `.png`/`.jpg`；未配置 503 `BACKGROUNDS_UNAVAILABLE`，未知场景 404 `BACKGROUND_NOT_FOUND` |
 | `GET /api/lobby` | 返回当前账号的 `LobbyView`（客厅列表、卧室汇总、好友在线/房间、好友请求、当前房间） |
 | `PATCH /api/me/nickname` | 修改昵称；body `{ nickname }`；返回 `{ user }`；24 小时内只能改一次 |
 | `GET /api/voice/status` | 返回 `{ enabled }`，表示服务端是否配置了 LiveKit |
 | `POST /api/voice/token` | 为当前所在房间签发 `{ url, token, roomId }`；未配置 503 `VOICE_UNAVAILABLE`，未进房 409 `NOT_IN_ROOM` |
 | `PATCH /api/me/settings` | 修改 `invisible` / `allowFriendJoin`，至少一项；返回 `{ user }` |
-| `POST /api/friends/request` | 按 8 位好友码发起请求；body `{ friendCode }`；201 `{ requestId }` |
+| `POST /api/friends/request` | 按 8 位好友码发起请求；body `{ friendCode }`；201 `{ requestId }`；账号维度 20/小时限流 |
 | `POST /api/friends/respond` | 处理收到的请求；body `{ requestId, accept }`；返回 `{ ok: true }` |
 | `DELETE /api/friends/:friendId` | 删除好友；204 |
 | `GET /api/blocks` | 返回 `{ blocked: UserPublic[] }` |
 | `POST /api/blocks` | 屏蔽用户；body `{ userId }`；204 |
 | `DELETE /api/blocks/:userId` | 解除屏蔽；204 |
 
-校验约束：邮箱最长 254；昵称 2–24 个字符，每 24 小时最多修改一次；密码 8–128 位；好友码为 8 位字母数字（服务端不区分大小写）；聊天消息 trim 后 1–300 字。`SelfUser` 包含 `id`、`email`、`nickname`、`friendCode`、`settings`、`createdAt` 与 `nicknameChangedAt`；不要把密码哈希或会话 token 写入客户端日志。昵称无变化返回 400 `NICKNAME_UNCHANGED`，被占用返回 409 `NICKNAME_TAKEN`，冷却中返回 429 `NICKNAME_CHANGE_TOO_SOON`。
+校验约束：邮箱最长 254；昵称 2–24 个字符，每 24 小时最多修改一次；密码 8–128 位；好友码为 8 位字母数字（服务端不区分大小写）；聊天消息 trim 后 1–300 字。`SelfUser` 包含 `id`、`email`、`emailVerifiedAt`、`nickname`、`friendCode`、`settings`、`createdAt` 与 `nicknameChangedAt`；不要把密码哈希或会话 token 写入客户端日志。昵称无变化返回 400 `NICKNAME_UNCHANGED`，被占用返回 409 `NICKNAME_TAKEN`，冷却中返回 429 `NICKNAME_CHANGE_TOO_SOON`。
 
 ## 语音凭证
 
@@ -131,6 +147,6 @@ pnpm --filter @lhs/server typecheck
 pnpm --filter @lhs/server test
 ```
 
-当前 22 项测试：认证 5 项、好友 3 项、房间 5 项、昵称 2 项、语音 3 项、背景 4 项，覆盖注册/登录/登出、Cookie 与 WS 鉴权、设置、好友申请/应答/删除/拉黑、隐身与允许加入、无空卧室路径、房间匹配与容量、聊天和错误码、昵称修改冷却与冲突、语音状态/token/未配置/未进房错误，以及背景密钥校验、密钥不匹配、登录后解密路由和未配置背景服务。并发/压测、持久化与多节点测试尚未完成；Web 端接口接入、本地 LiveKit 双客户端语音与加密背景页面已通过手工浏览器回归验证。
+当前 36 项测试：认证 5 项、好友 3 项、房间 5 项、昵称 2 项、语音 3 项、背景 4 项、PostgreSQL 存储 4 项、限流器 2 项、账号安全 8 项。覆盖注册/登录/登出、Cookie 与 WS 鉴权、设置、好友申请/应答/删除/拉黑、隐身与允许加入、无空卧室路径、房间匹配与容量、聊天和错误码、昵称修改冷却与冲突、语音状态/token/未配置/未进房错误、背景密钥校验与解密路由、迁移与 PGlite 持久化、一次性验证/重置令牌、邮件链接 HTML 页面、注册/登录/好友码/好友请求限流以及生产配置校验。PostgreSQL 集成测试使用 PGlite，真实 PostgreSQL/Redis 部署冒烟、并发与压测尚未完成；Web 端接口接入、本地 LiveKit 双客户端语音与加密背景页面已通过手工浏览器回归验证。
 
-尚未实现：PostgreSQL/Redis 持久化、邮箱验证与密码找回、HTTP 限流与 CSRF、CORS、背景密钥托管与轮换、LiveKit SFU 生产部署与压测、20 Hz 房间状态同步、举报/审核、社区服账号开关。Web 客户端已接入，根目录 [README](../../README.md) 记录了当前功能与边界。多人规则与后续设计见 [docs/MULTIPLAYER.md](../../docs/MULTIPLAYER.md)，当前接口契约以 [`packages/protocol`](../../packages/protocol/src/index.ts) 为准。
+尚未实现：CORS、CSRF 防护、背景密钥托管与轮换、真实 PostgreSQL/Redis 部署冒烟与多节点测试、LiveKit SFU 生产部署与压测、20 Hz 房间状态同步、举报/审核、社区服账号开关。Web 客户端已接入，根目录 [README](../../README.md) 记录了当前功能与边界。多人规则与后续设计见 [docs/MULTIPLAYER.md](../../docs/MULTIPLAYER.md)，当前接口契约以 [`packages/protocol`](../../packages/protocol/src/index.ts) 为准。部署脚本与模板见 [deploy/README.md](../../deploy/README.md)（Docker 全栈尚未实机验证）。

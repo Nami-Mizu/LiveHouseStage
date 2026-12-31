@@ -1,0 +1,38 @@
+appId: com.livehousestage.desktop
+productName: LiveHouseStage
+copyright: Copyright (c) LiveHouseStage contributors
+
+directories:
+  output: release
+
+files:
+  - dist/**/*
+  - resources/**/*
+  - build-config.json
+  - package.json
+
+asar: true
+
+win:
+  target:
+    - nsis
+  artifactName: LiveHouseStage-${version}-win-${arch}.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: LiveHouseStage
+  artifactName: LiveHouseStage-Setup-${version}.${ext}
+
+linux:
+  target:
+    - AppImage
+    - deb
+  category: AudioVideo
+  synopsis: Desktop shell for LiveHouseStage
+  description: Electron desktop shell that loads the LiveHouseStage Web client.
+  maintainer: LiveHouseStage contributors <maintainers@livehousestage.invalid>
+  artifactName: LiveHouseStage-${version}-linux-${arch}.${ext}

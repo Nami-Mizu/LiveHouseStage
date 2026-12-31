@@ -1,0 +1,35 @@
+# LiveHouseStage LiveKit server configuration template.
+#
+# deploy/bootstrap.sh renders this file to
+#   ${LHS_DATA_DIR}/livekit/livekit.yaml
+# (host permissions 600), substituting the three ${...} placeholders and
+# dropping the node_ip line when LIVEKIT_NODE_IP is empty. This file by itself
+# is not valid YAML until rendered.
+#
+# The port and UDP range must match the ports published by the livekit
+# service in deploy/docker-compose.yml. port 7880 is only used inside the
+# compose network; nginx proxies signaling at https://<domain>/livekit/.
+
+port: 7880
+
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50100
+  # public: true (detect the public IP via STUN); local: false.
+  use_external_ip: ${LIVEKIT_USE_EXTERNAL_IP}
+  # Optional; empty means LiveKit picks the address itself. Set this when the
+  # host's public/private address differs from what LiveKit detects, or (in
+  # local mode) to the host's LAN IP so LAN clients can reach the media ports.
+  node_ip: ${LIVEKIT_NODE_IP}
+
+keys:
+  ${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}
+
+logging:
+  level: info
+  json: false
+
+room:
+  auto_create: true
+  empty_timeout: 300

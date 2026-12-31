@@ -1,0 +1,24 @@
+{
+  "name": "@lhs/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Electron desktop shell that loads the LiveHouseStage Web client",
+  "main": "dist/main.js",
+  "productName": "LiveHouseStage",
+  "author": "LiveHouseStage contributors",
+  "license": "SEE LICENSE IN LICENSE",
+  "scripts": {
+    "dev": "pnpm run build && node scripts/dev.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "node scripts/prepare-build-config.mjs && tsc -p tsconfig.json",
+    "start": "electron .",
+    "package": "pnpm run build && electron-builder",
+    "package:win": "pnpm run build && electron-builder --win",
+    "package:linux": "pnpm run build && electron-builder --linux"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0"
+  }
+}

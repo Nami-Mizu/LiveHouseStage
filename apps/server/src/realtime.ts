@@ -15,7 +15,7 @@ import { decode, encode } from '@msgpack/msgpack'
 import { type RawData, WebSocket } from 'ws'
 import { AppError } from './errors.ts'
 import type { RoomPool } from './rooms.ts'
-import type { MemoryStore } from './store.ts'
+import type { Store } from './store.ts'
 
 const CHAT_RATE_WINDOW_MS = 2_000
 const CHAT_RATE_MAX_MESSAGES = 10
@@ -29,6 +29,7 @@ interface Connection {
   userId: string
   chatWindowStartedAt: number
   chatCount: number
+  processing: Promise<void>
 }
 
 function rawDataToBytes(data: RawData): Uint8Array {
@@ -45,12 +46,12 @@ export class Realtime {
   private readonly connections = new Map<string, Connection>()
 
   constructor(
-    private readonly store: MemoryStore,
+    private readonly store: Store,
     private readonly rooms: RoomPool,
     private readonly logger: RealtimeLogger,
   ) {}
 
-  accept(socket: WebSocket, userId: string): void {
+  async accept(socket: WebSocket, userId: string): Promise<void> {
     const previous = this.connections.get(userId)
     if (previous) {
       this.connections.delete(userId)
@@ -62,14 +63,21 @@ export class Realtime {
       userId,
       chatWindowStartedAt: 0,
       chatCount: 0,
+      processing: Promise.resolve(),
     }
     this.connections.set(userId, connection)
 
     socket.on('message', (data: RawData, isBinary: boolean) => {
-      this.handleMessage(connection, data, isBinary)
+      connection.processing = connection.processing
+        .then(() => this.handleMessage(connection, data, isBinary))
+        .catch((error) => {
+          this.logger.error(error, 'Unexpected realtime message processing error')
+        })
     })
     socket.on('close', () => {
-      this.handleClose(connection)
+      void this.handleClose(connection).catch((error) => {
+        this.logger.error(error, 'Unexpected realtime close handling error')
+      })
     })
     socket.on('error', (error) => {
       this.logger.error(error, 'WebSocket connection error')
@@ -79,15 +87,15 @@ export class Realtime {
       previous.socket.close(4001, 'replaced')
     }
 
-    this.broadcastLobbySnapshots()
+    await this.broadcastLobbySnapshots()
   }
 
-  refreshLobby(): void {
-    this.broadcastLobbySnapshots()
+  async refreshLobby(): Promise<void> {
+    await this.broadcastLobbySnapshots()
   }
 
-  notifyNicknameChanged(userId: string): void {
-    const user = this.store.getUserById(userId)
+  async notifyNicknameChanged(userId: string): Promise<void> {
+    const user = await this.store.getUserById(userId)
     if (!user) {
       return
     }
@@ -97,14 +105,14 @@ export class Realtime {
         this.notifyRoomMembers(roomId)
       }
     }
-    this.broadcastLobbySnapshots()
+    await this.broadcastLobbySnapshots()
   }
 
   getCurrentRoomId(userId: string): string | null {
     return this.rooms.getCurrentRoomId(userId)
   }
 
-  disconnectUser(userId: string): void {
+  async disconnectUser(userId: string): Promise<void> {
     const connection = this.connections.get(userId)
     if (!connection) {
       return
@@ -116,7 +124,7 @@ export class Realtime {
     } catch (error) {
       this.logger.error(error, 'Failed to close WebSocket after logout')
     }
-    this.broadcastLobbySnapshots()
+    await this.broadcastLobbySnapshots()
   }
 
   closeAll(): void {
@@ -132,7 +140,11 @@ export class Realtime {
     this.connections.clear()
   }
 
-  private handleMessage(connection: Connection, data: RawData, isBinary: boolean): void {
+  private async handleMessage(
+    connection: Connection,
+    data: RawData,
+    isBinary: boolean,
+  ): Promise<void> {
     if (this.connections.get(connection.userId) !== connection) {
       return
     }
@@ -154,7 +166,7 @@ export class Realtime {
         throw new AppError('INVALID_MESSAGE', '消息格式不正确', 400)
       }
 
-      this.dispatch(connection, parsed.data)
+      await this.dispatch(connection, parsed.data)
     } catch (error) {
       if (error instanceof AppError) {
         this.sendError(connection, error.code, error.message)
@@ -165,24 +177,24 @@ export class Realtime {
     }
   }
 
-  private dispatch(connection: Connection, message: ClientMessage): void {
+  private async dispatch(connection: Connection, message: ClientMessage): Promise<void> {
     switch (message.t) {
       case 'lobby.join':
-        this.joinRoom(connection, message)
+        await this.joinRoom(connection, message)
         return
       case 'room.leave':
-        this.leaveRoom(connection)
+        await this.leaveRoom(connection)
         return
       case 'chat.send':
-        this.sendChat(connection, message.text)
+        await this.sendChat(connection, message.text)
         return
     }
   }
 
-  private joinRoom(
+  private async joinRoom(
     connection: Connection,
     message: Extract<ClientMessage, { t: 'lobby.join' }>,
-  ): void {
+  ): Promise<void> {
     if (this.rooms.getCurrentRoomId(connection.userId)) {
       throw new AppError('ALREADY_IN_ROOM', '你已经在房间里了，请先离开', 409)
     }
@@ -199,11 +211,11 @@ export class Realtime {
         room = this.rooms.pickEmptyBedroom()
         break
       case 'bedroom-friend':
-        room = this.resolveFriendBedroom(connection.userId, message.friendId)
+        room = await this.resolveFriendBedroom(connection.userId, message.friendId)
         break
     }
 
-    const user = this.store.getUserById(connection.userId)
+    const user = await this.store.getUserById(connection.userId)
     if (!user) {
       throw new AppError('UNAUTHENTICATED', '登录已失效，请重新登录', 401)
     }
@@ -220,15 +232,15 @@ export class Realtime {
       members,
     })
     this.notifyRoomMembers(updatedRoom.id, user.id)
-    this.broadcastLobbySnapshots()
+    await this.broadcastLobbySnapshots()
   }
 
-  private resolveFriendBedroom(userId: string, friendId: string): RoomView {
-    if (!this.store.areFriends(userId, friendId)) {
+  private async resolveFriendBedroom(userId: string, friendId: string): Promise<RoomView> {
+    if (!(await this.store.areFriends(userId, friendId))) {
       throw new AppError('NOT_FRIENDS', '只能进入好友的卧室', 403)
     }
 
-    const friend = this.store.getUserById(friendId)
+    const friend = await this.store.getUserById(friendId)
     if (!friend) {
       throw new AppError('NOT_FRIENDS', '只能进入好友的卧室', 403)
     }
@@ -251,17 +263,17 @@ export class Realtime {
     return this.rooms.getJoinableRoom(friendRoomId)
   }
 
-  private leaveRoom(connection: Connection): void {
+  private async leaveRoom(connection: Connection): Promise<void> {
     const roomId = this.rooms.getCurrentRoomId(connection.userId)
     if (!roomId) {
-      this.sendLobbySnapshot(connection)
+      await this.sendLobbySnapshot(connection)
       return
     }
     this.removeFromRoom(connection.userId, connection)
-    this.broadcastLobbySnapshots()
+    await this.broadcastLobbySnapshots()
   }
 
-  private sendChat(connection: Connection, text: string): void {
+  private async sendChat(connection: Connection, text: string): Promise<void> {
     const roomId = this.rooms.getCurrentRoomId(connection.userId)
     if (!roomId) {
       throw new AppError('NOT_IN_ROOM', '你还没有进入房间', 409)
@@ -277,7 +289,7 @@ export class Realtime {
       throw new AppError('RATE_LIMITED', '发送太快了，请稍后再试', 429)
     }
 
-    const user = this.store.getUserById(connection.userId)
+    const user = await this.store.getUserById(connection.userId)
     if (!user) {
       throw new AppError('UNAUTHENTICATED', '登录已失效，请重新登录', 401)
     }
@@ -304,13 +316,13 @@ export class Realtime {
     }
   }
 
-  private handleClose(connection: Connection): void {
+  private async handleClose(connection: Connection): Promise<void> {
     if (this.connections.get(connection.userId) !== connection) {
       return
     }
     this.connections.delete(connection.userId)
     this.removeFromRoom(connection.userId, null)
-    this.broadcastLobbySnapshots()
+    await this.broadcastLobbySnapshots()
   }
 
   private removeFromRoom(userId: string, notify: Connection | null): string | null {
@@ -347,34 +359,41 @@ export class Realtime {
     }
   }
 
-  private broadcastLobbySnapshots(): void {
+  private async broadcastLobbySnapshots(): Promise<void> {
     for (const connection of [...this.connections.values()]) {
-      this.sendLobbySnapshot(connection)
+      await this.sendLobbySnapshot(connection)
     }
   }
 
-  private sendLobbySnapshot(connection: Connection): void {
-    const view = this.getLobbyView(connection.userId)
-    if (!view) {
+  private async sendLobbySnapshot(connection: Connection): Promise<void> {
+    if (this.connections.get(connection.userId) !== connection) {
       return
     }
-    this.sendMessage(connection, {
-      v: WS_PROTOCOL_VERSION,
-      t: 'lobby.snapshot',
-      ...view,
-    })
+    try {
+      const view = await this.getLobbyView(connection.userId)
+      if (!view || this.connections.get(connection.userId) !== connection) {
+        return
+      }
+      this.sendMessage(connection, {
+        v: WS_PROTOCOL_VERSION,
+        t: 'lobby.snapshot',
+        ...view,
+      })
+    } catch (error) {
+      this.logger.error(error, 'Failed to build lobby snapshot')
+    }
   }
 
-  getLobbyView(userId: string): LobbyView | null {
-    const user = this.store.getUserById(userId)
+  async getLobbyView(userId: string): Promise<LobbyView | null> {
+    const user = await this.store.getUserById(userId)
     if (!user) {
       return null
     }
 
-    const friendIds = this.store.getFriendIds(userId)
+    const friendIds = await this.store.getFriendIds(userId)
     const friends: FriendPresence[] = []
     for (const friendId of friendIds) {
-      const friend = this.store.getUserById(friendId)
+      const friend = await this.store.getUserById(friendId)
       if (!friend) {
         continue
       }
@@ -387,17 +406,17 @@ export class Realtime {
       })
     }
 
-    const pending = this.store.getPendingRequests(userId)
+    const pending = await this.store.getPendingRequests(userId)
     const incoming: IncomingFriendRequest[] = []
     for (const request of pending.incoming) {
-      const from = this.store.getPublicUser(request.fromId)
+      const from = await this.store.getPublicUser(request.fromId)
       if (from) {
         incoming.push({ id: request.id, from, createdAt: request.createdAt })
       }
     }
     const outgoing: OutgoingFriendRequest[] = []
     for (const request of pending.outgoing) {
-      const to = this.store.getPublicUser(request.toId)
+      const to = await this.store.getPublicUser(request.toId)
       if (to) {
         outgoing.push({ id: request.id, to, createdAt: request.createdAt })
       }

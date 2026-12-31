@@ -125,6 +125,7 @@ export function FeaturePage({
   const [nicknameFeedback, setNicknameFeedback] = useState<Feedback | null>(null)
   const [settingsFeedback, setSettingsFeedback] = useState<Feedback | null>(null)
   const [profileFeedback, setProfileFeedback] = useState<Feedback | null>(null)
+  const [sendingVerification, setSendingVerification] = useState(false)
   const [copiedFriendCode, setCopiedFriendCode] = useState(false)
   const [notificationFeedback, setNotificationFeedback] = useState<Feedback | null>(null)
   const [browserPermissionBusy, setBrowserPermissionBusy] = useState(false)
@@ -204,6 +205,19 @@ export function FeaturePage({
       setSettingsFeedback({ kind: 'error', text: getErrorMessage(error) })
     } finally {
       setSavingSettings(false)
+    }
+  }
+
+  const handleResendVerification = async () => {
+    setProfileFeedback(null)
+    setSendingVerification(true)
+    try {
+      await api.resendVerificationEmail()
+      setProfileFeedback({ kind: 'info', text: '验证邮件已发送，请查收。' })
+    } catch (error) {
+      setProfileFeedback({ kind: 'error', text: getErrorMessage(error) })
+    } finally {
+      setSendingVerification(false)
     }
   }
 
@@ -392,12 +406,30 @@ export function FeaturePage({
                       {user.nickname}
                     </h3>
                     <p className="profile-email">{user.email}</p>
+                    {user.emailVerifiedAt ? null : (
+                      <div className="profile-verify-row">
+                        <span>邮箱尚未验证。</span>
+                        <button
+                          type="button"
+                          className="small-button"
+                          disabled={sendingVerification}
+                          onClick={() => void handleResendVerification()}
+                        >
+                          {sendingVerification ? '发送中…' : '重新发送验证邮件'}
+                        </button>
+                      </div>
+                    )}
                     <div className="profile-badges">
                       <span
                         className={`status-pill ${socketConnected ? 'status-pill-online' : 'status-pill-offline'}`}
                       >
                         <span className="status-dot" aria-hidden="true" />
                         {socketConnected ? '实时连接正常' : '实时连接中断'}
+                      </span>
+                      <span
+                        className={`status-pill ${user.emailVerifiedAt ? 'status-pill-online' : 'status-pill-muted'}`}
+                      >
+                        {user.emailVerifiedAt ? '邮箱已验证' : '邮箱未验证'}
                       </span>
                       <span className="status-pill status-pill-muted">
                         {room ? room.displayName : '未进入房间'}

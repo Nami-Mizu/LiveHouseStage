@@ -1,6 +1,6 @@
 # 部署与一键自托管
 
-状态：设计已定，P2 实现（2026-12-30）
+状态：设计已定；`deploy/` 脚本、Compose、Nginx/LiveKit 模板与快速开始已提供（2026-12-31）。实际部署步骤、参数与当前限制以 [deploy/README.md](../deploy/README.md) 为准；Docker 全栈、全新服务器实测与 GHCR 发布流水线尚未完成。
 目标：把仓库或发行包放到一台全新 Linux 服务器上，一条命令完成环境安装、配置生成、镜像拉取、启动与自检；自托管者不需要预先安装 Node、Docker，也不需要手工改配置。
 
 ## 1. 目标体验
@@ -23,7 +23,7 @@ sudo ./deploy/bootstrap.sh \
 
 脚本完成后打印：
 
-- Web 地址、管理员首次登录方式
+- Web 地址、普通用户注册方式（部署不创建管理员账号）
 - 数据、日志、备份目录
 - 需要放行的端口清单
 - 后续升级命令
@@ -42,11 +42,11 @@ sudo ./deploy/bootstrap.sh \
 `deploy/bootstrap.sh` 按以下顺序执行，任一步失败都立即停止并给出可执行的修复提示：
 
 1. **预检**：系统（Ubuntu 22.04/24.04、Debian 12，x86_64/arm64）、root/sudo、内存与磁盘、80/443 端口占用、公网模式 DNS 解析、是否已有旧数据。
-2. **安装必要环境**：缺少时从 Docker 官方 apt 仓库安装 Docker Engine 与 Compose 插件，启动并设置开机自启；同时补齐 `curl`、`ca-certificates`、`openssl`、`jq`。已有 Docker 时只检查版本，不重装。
-3. **生成配置与密钥**：写入 `.env`、LiveKit 配置、Nginx 配置和 Compose 覆盖文件；随机生成数据库密码、会话密钥、LiveKit API key/secret 等，权限设为 `600`。背景解密密钥 `LHS_ASSET_KEY` 必须与仓库内 `content/backgrounds` 密文配套：由发布方在加密阶段生成并安全导入服务器，不能在安装时随机生成；轮换时需用 `pnpm backgrounds:encrypt --force` 重新加密并同时发布密文与密钥。
+2. **安装必要环境**：缺少时从 Docker 官方 apt 仓库安装 Docker Engine 与 Compose 插件，启动并设置开机自启；同时补齐 `curl`、`ca-certificates`、`openssl`、`tar`、`gzip`。已有 Docker 时只检查版本，不重装。
+3. **生成配置与密钥**：写入 `.env`、LiveKit 配置、Nginx 配置和 Compose 覆盖文件；随机生成数据库密码、Redis 密码、LiveKit API key/secret 等，权限设为 `600`。背景解密密钥 `LHS_ASSET_KEY` 必须与仓库内 `content/backgrounds` 密文配套：由发布方在加密阶段生成并安全导入服务器，不能在安装时随机生成；轮换时需用 `pnpm backgrounds:encrypt --force` 重新加密并同时发布密文与密钥。
 4. **准备证书**：公网模式用 certbot 签发/续期；本地模式生成自签证书，并在浏览器安全提示中说明原因。
-5. **拉取镜像**：从 GHCR 拉取固定版本的 server、web 与配套镜像；第三方镜像同样锁定版本。自托管者不需要在服务器上构建前端。
-6. **启动与迁移**：`docker compose up -d`，等待健康检查通过，执行数据库迁移，创建管理员（随机密码只打印一次）并可初始化官方示例内容。
+5. **准备镜像**：从 GHCR 拉取或按部署配置本地构建固定版本的 server、web 与配套镜像；第三方镜像同样锁定版本。GHCR 镜像发布流水线尚未接入。
+6. **启动与迁移**：`docker compose up -d`，等待健康检查通过，并执行数据库迁移（服务启动时也会自动执行）。管理员创建与官方示例内容初始化尚未实现。
 7. **收尾**：可选写入防火墙规则提示、备份定时任务；输出访问信息与日志位置。
 
 幂等与安全要求：
@@ -77,18 +77,20 @@ GitHub Actions 计划负责：
 
 ## 5. 安全与合规
 
-- 无默认密码；首次管理员密码随机生成且只显示一次，强制改密。
+- 无默认密码；当前没有管理员角色或默认管理员账号，普通用户通过 Web 注册。
 - 容器以最小权限运行，限制网络与挂载；依赖镜像锁定版本。
 - 自托管同样受 PolyForm Noncommercial 1.0.0 与 CC-BY-NC-SA 4.0 约束：不得用于商业用途；官服另受服务条款约束。
 - 社区服需要清楚标注「非官方」并遵守商标与内容规范；相关细则待 P2 制定。
 
-## 6. P2 交付物
+## 6. P2 交付状态
 
-- `deploy/bootstrap.sh`、`deploy/update.sh`、`deploy/backup.sh`、`deploy/restore.sh`
-- `deploy/docker-compose.yml`、`.env.example`、LiveKit/Nginx 模板
-- GitHub Actions 镜像与 Release 发布流水线
-- 面向自托管者的快速开始、端口说明、升级/备份与故障排查文档
-- 一条实际验证记录：全新 Ubuntu 24.04 云主机从零执行到可登录进房
+- [x] `deploy/bootstrap.sh`、`deploy/update.sh`、`deploy/backup.sh`、`deploy/restore.sh`
+- [x] `deploy/docker-compose.yml`、`deploy/.env.example`、LiveKit/Nginx 模板
+- [ ] GitHub Actions 镜像与 Release 发布流水线
+- [x] 面向自托管者的快速开始、端口说明、升级/备份与故障排查文档（[deploy/README.md](../deploy/README.md)）
+- [ ] 一条实际验证记录：全新 Ubuntu 24.04 云主机从零执行到可登录进房
+
+脚本已通过 `bash -n` 与 `--dry-run`；本开发环境没有 Docker，完整容器栈与实际部署尚未实测。
 
 ## 7. 待定细节
 

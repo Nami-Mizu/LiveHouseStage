@@ -4,12 +4,18 @@ import { decode, encode } from '@msgpack/msgpack'
 import { type RawData, WebSocket } from 'ws'
 import { buildApp } from '../src/app.ts'
 import type { BackgroundConfig, LiveKitConfig, ServerConfig } from '../src/config.ts'
+import type { EmailSender } from '../src/email.ts'
+import type { RateLimiter } from '../src/rate-limit.ts'
+import type { Store } from '../src/store.ts'
 
 export interface TestServerOptions {
   livingRooms?: number
   bedroomRooms?: number
   livekit?: LiveKitConfig | null
   backgrounds?: BackgroundConfig | null
+  store?: Store
+  rateLimiter?: RateLimiter
+  emailSender?: EmailSender
 }
 
 export interface TestUser {
@@ -262,10 +268,22 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     livingRooms: options.livingRooms ?? 2,
     bedroomRooms: options.bedroomRooms ?? 3,
     secureCookie: false,
+    databaseUrl: null,
+    redisUrl: null,
+    trustProxy: false,
+    publicWebUrl: 'http://localhost:5173',
+    smtpUrl: null,
+    emailFrom: 'LiveHouseStage <no-reply@localhost>',
     livekit: options.livekit ?? null,
     backgrounds: options.backgrounds ?? null,
   }
-  const { app } = await buildApp({ config, logger: false })
+  const { app } = await buildApp({
+    config,
+    logger: false,
+    store: options.store,
+    rateLimiter: options.rateLimiter,
+    emailSender: options.emailSender,
+  })
   await app.listen({ host: '127.0.0.1', port: 0 })
   const address = app.server.address()
   if (!address || typeof address === 'string') {
