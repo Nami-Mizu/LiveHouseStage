@@ -1,6 +1,6 @@
 # 技术栈与开发环境
 
-状态：已定（2026-12-31 更新：Web 客户端接入、昵称限改、LiveKit 语音、加密背景、PostgreSQL/Redis、账号安全与 36 项测试）
+状态：已定（2026-12-31 更新：Web 客户端接入、昵称限改、LiveKit 语音、20 Hz 舞台同步、空间音频、加密背景、PostgreSQL/Redis、账号安全与 38 项测试）
 开发机：Windows；官服：公网 Ubuntu 24.04 LTS；桌面端：Windows / Linux，macOS 暂不做。
 本机已具备：Node.js v26.13.0、pnpm 12.23.0、Git 2.56.1。
 
@@ -30,7 +30,7 @@
 | 数据库 | PostgreSQL 16+ + `pg`（手写 SQL 迁移；Drizzle 为后续选项） | 账号、会话、好友、设置与一次性令牌已持久化；化身、世界、聊天记录待接；未配置 `DATABASE_URL` 时本地回退内存 |
 | 缓存/在线状态 | Redis 7+ | HTTP 限流已使用 Redis（`ioredis`），未配置时回退内存；presence 与实例注册表仍待接入 |
 | 桌面壳 | Electron + electron-builder | Windows NSIS；Linux AppImage / deb（套壳与打包配置已实现，桌面壳已加载 Web 客户端验证；打包未实机验证） |
-| 测试 | Node test runner + tsx（服务端）；Vitest、Playwright（Web，后续） | 当前服务端 36 项测试（含 PGlite PostgreSQL 集成）；Web 已做人工浏览器回归 |
+| 测试 | Node test runner + tsx（服务端）；Vitest、Playwright（Web，后续） | 当前服务端 38 项测试（含 PGlite PostgreSQL 集成）；Web 已做人工浏览器回归（含双客户端舞台同步与空间音频） |
 | 代码规范 | Biome | lint + format |
 | 官服 | Ubuntu 24.04 LTS + Docker Compose + Nginx + certbot | LiveKit 为独立容器 |
 
@@ -52,7 +52,7 @@
 ### D3 服务端用 Node
 
 - **理由**：与客户端共享 TypeScript 协议与数据模型；MVP 规模（官方客厅 12 人 / 卧室 6 人，按需实例化，实际以压测为准）预计对 Node 没有明显压力；配置上限 50 客厅 / 200 卧室满员约 1800 人需另做多节点与容量测试。
-- **首版实现（2026-12-31）**：Fastify + WebSocket 服务端已落地（`apps/server`，共享协议在 `packages/protocol`）；账号/会话、好友、设置与一次性令牌持久化到 PostgreSQL（开发可回退内存），Redis 已用于限流，邮箱验证/密码找回/邮件 HTML 页面已实现，36 项自动化测试通过；LiveKit token、加密背景解密与 Web 客户端已实现，本地 SFU 双客户端语音回归已通过；生产 LiveKit 部署、真实 PostgreSQL/Redis 多节点验证与 20Hz 状态同步待接入。
+- **首版实现（2026-12-31）**：Fastify + WebSocket 服务端已落地（`apps/server`，共享协议在 `packages/protocol`）；账号/会话、好友、设置与一次性令牌持久化到 PostgreSQL（开发可回退内存），Redis 已用于限流，邮箱验证/密码找回/邮件 HTML 页面已实现，38 项自动化测试通过；LiveKit token、加密背景解密、20 Hz 舞台状态同步与 Web 客户端已实现，本地 SFU 双客户端语音与空间音频回归已通过；生产 LiveKit 部署与真实 PostgreSQL/Redis 多节点验证待接入。
 - **备选**：流量上来后把状态转发热路径换成 uWebSockets.js，或拆成 Go/Rust 服务，协议不变。
 
 ### D4 状态同步
@@ -60,13 +60,14 @@
 - 客户端 20Hz 上报位置、朝向、缩放层级、表情参数、动作状态；服务端校验边界/速度后广播。
 - 客户端插值缓冲 100–150ms；表情参数 10–15Hz + 变化阈值压缩；远处化身降频/暂停物理。
 - 断线重连后以全量快照恢复；协议带版本号与序号。
+- **首版实现（2026-12-31）**：客户端以 20Hz 发送 `stage.update { x, y, facing, moving, expressionId }`，服务端校验舞台边界与频率限制，并以 20Hz 向房间广播 `room.state` 演员快照；动作通过 `stage.action` 单独广播，远端位置约 90ms 缓动。双客户端 Web 回归已验证位置、表情与动作同步。当前尚无 `seq`、速度校验、100–150ms 插值/250ms 外推、断线快照恢复与远处降频。
 
 ### D5 语音
 
 - LiveKit 自托管，与官服同机起步；服务端只签发 JWT、做房间映射，不混音、不渲染。
 - 客户端用化身位置计算音量与声像；默认 PTT（按键说话），支持独立静音与降噪。
 - 生产环境必须 HTTPS；LiveKit 需按官方文档开放信令/媒体/TURN 端口（常见为 7880/TCP、7881/TCP、50000–50100/UDP，TURN/TLS 另按文档规划，避免与 Nginx 的 443 冲突）。
-- **首版实现（2026-12-31）**：`livekit-server-sdk` 2.21.0 签发 2 小时房间 token，需同时配置 `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET`；Web 已接入自动开麦、静音、音频播放解锁与同房间成员音量（0–200%，保存在本机 `localStorage`）。本地 SFU 双客户端语音回归已完成；生产 LiveKit 部署、PTT、空间音频、降噪与 TURN 验证仍待完成。
+- **首版实现（2026-12-31）**：`livekit-server-sdk` 2.21.0 签发 2 小时房间 token，需同时配置 `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET`；Web 已接入自动开麦、静音、音频播放解锁、同房间成员音量（0–200%，保存在本机 `localStorage`）与基于舞台位置的距离衰减/左右声像。本地 SFU 双客户端语音与空间音频回归已完成；生产 LiveKit 部署、PTT、按用户屏蔽、降噪与 TURN 验证仍待完成。
 
 ### D6 性能预算（初始目标）
 
@@ -107,7 +108,7 @@
 - **会话与令牌**：session token、邮箱验证/密码重置令牌都只存 SHA-256；验证令牌 24 小时、重置令牌 1 小时且一次性。重置密码撤销该账号全部会话并断开 WS。登录不强制要求邮箱已验证，注册即发送验证邮件，登录后可重发；`SelfUser.emailVerifiedAt` 暴露验证状态。
 - **邮件与链接**：`nodemailer` 发送 SMTP 邮件，开发未配置时输出到日志；生产强制要求 `LHS_SMTP_URL` 与 `LHS_PUBLIC_URL`。邮件链接指向服务端 `GET /api/auth/email/verify?token=` 和 `GET /api/auth/password/reset?token=` HTML 页面，登录与否都能完成；忘记密码对未知邮箱也返回 202。
 - **限流**：固定窗口策略，配置 `REDIS_URL` 时用 `ioredis` 跨进程共享，否则回退内存；Redis 出错时降级内存并记录日志。生产强制要求 `REDIS_URL`，反代后需 `LHS_TRUST_PROXY=true` 才能按真实 IP 限流。
-- **边界**：当前仍缺 CORS/CSRF、真实 PostgreSQL/Redis 多节点验证、Redis presence/房间注册表与 20 Hz 状态同步；在线状态、房间占用与聊天仍在进程内。
+- **边界**：当前仍缺 CORS/CSRF、真实 PostgreSQL/Redis 多节点验证、Redis presence/房间注册表，以及 `seq`/速度校验/断线恢复；在线状态、房间占用、聊天与舞台同步仍在进程内。
 
 ## 4. 开发环境
 

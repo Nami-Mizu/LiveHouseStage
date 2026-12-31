@@ -1,4 +1,12 @@
 import {
+  type RoomMember,
+  STAGE_INITIAL_POSITION,
+  type StageActor,
+  type StageFacing,
+  type StagePose,
+  STAGE_WALK_BOUNDS as WALK_BOUNDS,
+} from '@lhs/protocol'
+import {
   Application,
   Assets,
   Container,
@@ -22,13 +30,6 @@ import type { SceneDefinition } from '../scenes'
 const FONT =
   '"Avenir Next", "Noto Sans SC", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif'
 
-const WALK_BOUNDS = {
-  xMin: 0.14,
-  xMax: 0.8,
-  yMin: 0.68,
-  yMax: 0.92,
-}
-
 const FLOOR_RANGE = WALK_BOUNDS.yMax - WALK_BOUNDS.yMin
 const BUBBLE_TEXT_WIDTH = 258
 const BUBBLE_TAIL = 10
@@ -37,6 +38,9 @@ const BUBBLE_PAD_Y = 11
 const BUBBLE_LIFETIME = 5600
 const BUBBLE_FADE = 420
 const AVATAR_URL = '/avatars/placeholder.svg'
+const MAX_REMOTE_LIVE2D_LOADS = 2
+const REMOTE_POSITION_EASE_MS = 90
+const REMOTE_SNAP_DISTANCE = 0.35
 
 let live2dPluginPrepared = false
 
@@ -73,6 +77,26 @@ interface AvatarState {
   shadowTexture: Texture
 }
 
+interface RemoteNameTag {
+  container: Container
+  background: Graphics
+  text: Text
+}
+
+interface RemoteActorState {
+  id: string
+  root: Container
+  visual: AvatarVisual
+  shadow: Sprite
+  nameTag: RemoteNameTag
+  name: string
+  position: { x: number; y: number }
+  target: { x: number; y: number }
+  facing: StageFacing
+  moving: boolean
+  expressionId: string
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
 }
@@ -89,6 +113,7 @@ export class StageEngine {
 
   private readonly backgroundLayer = new Container()
   private readonly avatarLayer = new Container()
+  private readonly remoteLabelLayer = new Container()
   private readonly nameTag = new Container()
   private readonly nameTagBackground = new Graphics()
   private readonly nameTagText = new Text({
@@ -128,10 +153,16 @@ export class StageEngine {
   private avatar: AvatarState | null = null
   private live2dEnabled = false
   private expressionId = DEFAULT_EXPRESSION_ID
+  private placeholderTexture: Texture | null = null
+  private remoteShadowTexture: Texture | null = null
+  private readonly remoteActors = new Map<string, RemoteActorState>()
+  private readonly memberNames = new Map<string, string>()
+  private readonly remoteLoadQueue: RemoteActorState[] = []
+  private activeRemoteLoads = 0
 
-  private readonly position = { x: 0.5, y: 0.87 }
-  private readonly target = { x: 0.5, y: 0.87 }
-  private facing = 1
+  private readonly position: { x: number; y: number } = { ...STAGE_INITIAL_POSITION }
+  private readonly target: { x: number; y: number } = { ...STAGE_INITIAL_POSITION }
+  private facing: StageFacing = 1
   private moving = false
   private elapsed = 0
 
@@ -189,6 +220,98 @@ export class StageEngine {
     return this.avatar?.visual.kind ?? null
   }
 
+  getLocalStagePose(): StagePose {
+    return {
+      x: this.position.x,
+      y: this.position.y,
+      facing: this.facing,
+      moving: this.moving,
+      expressionId: this.expressionId,
+    }
+  }
+
+  setMembers(members: readonly RoomMember[]): void {
+    this.memberNames.clear()
+    for (const member of members) {
+      this.memberNames.set(member.id, member.nickname)
+    }
+
+    for (const actor of this.remoteActors.values()) {
+      const name = this.memberNames.get(actor.id) ?? '成员'
+      if (name !== actor.name) {
+        this.setRemoteName(actor, name)
+      }
+    }
+  }
+
+  setRemoteActors(actors: readonly StageActor[]): void {
+    if (!this.initialized || this.destroyed) {
+      return
+    }
+
+    const activeIds = new Set<string>()
+    for (const state of actors) {
+      activeIds.add(state.id)
+      const actor = this.remoteActors.get(state.id)
+      if (!actor) {
+        this.createRemoteActor(state)
+        continue
+      }
+
+      actor.target.x = state.x
+      actor.target.y = state.y
+      actor.facing = state.facing
+      actor.moving = state.moving
+      if (actor.expressionId !== state.expressionId) {
+        actor.expressionId = state.expressionId
+        void this.applyExpressionToVisual(actor.visual, state.expressionId, false)
+      }
+    }
+
+    for (const id of [...this.remoteActors.keys()]) {
+      if (!activeIds.has(id)) {
+        this.removeRemoteActor(id)
+      }
+    }
+  }
+
+  playRemoteMotion(userId: string, motionId: string): void {
+    if (this.destroyed) {
+      return
+    }
+
+    const actor = this.remoteActors.get(userId)
+    if (actor?.visual.kind !== 'live2d') {
+      return
+    }
+
+    if (!AVATAR_MOTIONS.some((motion) => motion.id === motionId)) {
+      return
+    }
+
+    try {
+      const played = actor.visual.model.motion(motionId, 0, 3, { loop: false })
+      void Promise.resolve(played)
+        .then((started) => {
+          if (!started) {
+            console.warn(`[stage] 动作未能启动：${motionId}`)
+          }
+        })
+        .catch((error: unknown) => {
+          console.warn(`[stage] 动作启动失败：${motionId}`, error)
+        })
+    } catch (error) {
+      console.warn(`[stage] 动作启动失败：${motionId}`, error)
+    }
+  }
+
+  clearRemoteActors(): void {
+    for (const id of [...this.remoteActors.keys()]) {
+      this.removeRemoteActor(id)
+    }
+    this.remoteLoadQueue.length = 0
+  }
+
   async init(): Promise<void> {
     try {
       prepareLive2D()
@@ -225,7 +348,14 @@ export class StageEngine {
     this.app.canvas.setAttribute('aria-hidden', 'true')
     this.host.appendChild(this.app.canvas)
 
-    this.app.stage.addChild(this.backgroundLayer, this.avatarLayer, this.nameTag, this.bubble)
+    this.avatarLayer.sortableChildren = true
+    this.app.stage.addChild(
+      this.backgroundLayer,
+      this.avatarLayer,
+      this.remoteLabelLayer,
+      this.nameTag,
+      this.bubble,
+    )
 
     this.bubble.visible = false
     this.bubbleText.anchor.set(0, 0)
@@ -242,6 +372,10 @@ export class StageEngine {
     this.host.addEventListener('pointerleave', this.handlePointerLeave)
     this.resizeObserver.observe(this.host)
 
+    await this.loadPlaceholderTexture()
+    if (this.destroyed) {
+      return
+    }
     await this.loadAvatar()
     this.layout()
   }
@@ -320,11 +454,18 @@ export class StageEngine {
   }
 
   private async applyExpression(id: string): Promise<void> {
+    await this.applyExpressionToVisual(this.avatar?.visual ?? null, id, true)
+  }
+
+  private async applyExpressionToVisual(
+    visual: AvatarVisual | null,
+    id: string,
+    warnUnknown: boolean,
+  ): Promise<void> {
     if (this.destroyed) {
       return
     }
 
-    const visual = this.avatar?.visual
     if (visual?.kind !== 'live2d') {
       return
     }
@@ -340,7 +481,7 @@ export class StageEngine {
     }
 
     const applied = await visual.model.expression(id)
-    if (!applied) {
+    if (!applied && warnUnknown) {
       console.warn(`[stage] 未知表情：${id}`)
     }
   }
@@ -410,6 +551,7 @@ export class StageEngine {
       return
     }
 
+    this.clearRemoteActors()
     this.app.ticker.remove(this.handleTick)
     this.app.destroy({ removeView: true }, { children: true })
   }
@@ -436,13 +578,7 @@ export class StageEngine {
 
     if (this.live2dEnabled) {
       try {
-        model = await Live2DModel.from(AVATAR_MODEL_URL, {
-          anchorMode: 'drawable',
-          autoUpdate: false,
-          autoHitTest: false,
-          autoFocus: false,
-          textureOptions: { lod: 'single-auto' },
-        })
+        model = await this.createLive2DModel()
       } catch (error) {
         console.warn('[stage] Live2D 模型加载失败，改用占位化身。', error)
       }
@@ -492,7 +628,7 @@ export class StageEngine {
       return
     }
 
-    const texture = await Assets.load<Texture>(AVATAR_URL)
+    const texture = await this.loadPlaceholderTexture()
     if (this.destroyed) {
       return
     }
@@ -516,6 +652,198 @@ export class StageEngine {
     this.nameTagText.text = '你 · 占位化身'
     this.drawNameTag()
     this.updateAvatar(0)
+  }
+
+  private async loadPlaceholderTexture(): Promise<Texture> {
+    if (!this.placeholderTexture) {
+      this.placeholderTexture = await Assets.load<Texture>(AVATAR_URL)
+    }
+    return this.placeholderTexture
+  }
+
+  private createLive2DModel(): Promise<Live2DModel> {
+    return Live2DModel.from(AVATAR_MODEL_URL, {
+      anchorMode: 'drawable',
+      autoUpdate: false,
+      autoHitTest: false,
+      autoFocus: false,
+      textureOptions: { lod: 'single-auto' },
+    })
+  }
+
+  private getRemoteShadowTexture(): Texture {
+    if (!this.remoteShadowTexture) {
+      this.remoteShadowTexture = this.createShadowTexture()
+    }
+    return this.remoteShadowTexture
+  }
+
+  private createRemoteActor(state: StageActor): void {
+    const texture = this.placeholderTexture
+    if (!texture) {
+      return
+    }
+
+    const sprite = new Sprite(texture)
+    sprite.anchor.set(0.5, 1)
+
+    const root = new Container()
+    root.addChild(sprite)
+
+    const shadow = new Sprite(this.getRemoteShadowTexture())
+    shadow.anchor.set(0.5)
+
+    this.avatarLayer.addChild(shadow, root)
+
+    const nameTag = this.createRemoteNameTag()
+    this.remoteLabelLayer.addChild(nameTag.container)
+
+    const actor: RemoteActorState = {
+      id: state.id,
+      root,
+      shadow,
+      visual: { kind: 'placeholder', sprite, height: texture.height },
+      nameTag,
+      name: this.memberNames.get(state.id) ?? '成员',
+      position: { x: state.x, y: state.y },
+      target: { x: state.x, y: state.y },
+      facing: state.facing,
+      moving: state.moving,
+      expressionId: state.expressionId,
+    }
+    this.remoteActors.set(state.id, actor)
+    this.setRemoteName(actor, actor.name)
+    this.updateRemoteActor(actor, 0)
+    if (state.expressionId !== DEFAULT_EXPRESSION_ID) {
+      void this.applyExpressionToVisual(actor.visual, state.expressionId, false)
+    }
+    this.queueRemoteLive2D(actor)
+  }
+
+  private createRemoteNameTag(): RemoteNameTag {
+    const background = new Graphics()
+    const text = new Text({
+      text: '',
+      resolution: 2,
+      style: {
+        fontFamily: FONT,
+        fontSize: 12,
+        fontWeight: '500',
+        fill: '#fff8f0',
+        letterSpacing: 0.5,
+      },
+    })
+    text.anchor.set(0, 0.5)
+
+    const container = new Container()
+    container.addChild(background, text)
+    return { container, background, text }
+  }
+
+  private setRemoteName(actor: RemoteActorState, name: string): void {
+    actor.name = name
+    actor.nameTag.text.text = name
+    const width = 22 + actor.nameTag.text.width + 12
+    actor.nameTag.background
+      .clear()
+      .roundRect(-width / 2, -12, width, 24, 12)
+      .fill({ color: 0x151021, alpha: 0.58 })
+      .stroke({ color: 0xffffff, alpha: 0.16, width: 1 })
+      .circle(-width / 2 + 12, 0, 3.2)
+      .fill({ color: 0x8fe3cf, alpha: 0.95 })
+    actor.nameTag.text.position.set(-width / 2 + 22, 0)
+  }
+
+  private removeRemoteActor(id: string): void {
+    const actor = this.remoteActors.get(id)
+    if (!actor) {
+      return
+    }
+
+    this.remoteActors.delete(id)
+    const queued = this.remoteLoadQueue.indexOf(actor)
+    if (queued !== -1) {
+      this.remoteLoadQueue.splice(queued, 1)
+    }
+
+    actor.root.removeFromParent()
+    actor.root.destroy({ children: true })
+    actor.shadow.removeFromParent()
+    actor.shadow.destroy()
+    actor.nameTag.container.removeFromParent()
+    actor.nameTag.container.destroy({ children: true })
+  }
+
+  private queueRemoteLive2D(actor: RemoteActorState): void {
+    if (!this.live2dEnabled || actor.visual.kind !== 'placeholder') {
+      return
+    }
+
+    this.remoteLoadQueue.push(actor)
+    this.pumpRemoteLoadQueue()
+  }
+
+  private pumpRemoteLoadQueue(): void {
+    if (this.destroyed) {
+      return
+    }
+
+    while (this.activeRemoteLoads < MAX_REMOTE_LIVE2D_LOADS && this.remoteLoadQueue.length > 0) {
+      const actor = this.remoteLoadQueue.shift()
+      if (!actor) {
+        continue
+      }
+      if (this.remoteActors.get(actor.id) !== actor || actor.visual.kind !== 'placeholder') {
+        continue
+      }
+
+      this.activeRemoteLoads += 1
+      void this.loadRemoteLive2D(actor)
+        .catch(() => undefined)
+        .finally(() => {
+          this.activeRemoteLoads -= 1
+          this.pumpRemoteLoadQueue()
+        })
+    }
+  }
+
+  private async loadRemoteLive2D(actor: RemoteActorState): Promise<void> {
+    try {
+      const model = await this.createLive2DModel()
+      if (this.destroyed || this.remoteActors.get(actor.id) !== actor) {
+        model.destroy()
+        return
+      }
+
+      const placeholder = actor.visual.kind === 'placeholder' ? actor.visual.sprite : null
+      placeholder?.removeFromParent()
+      placeholder?.destroy()
+      model.anchor.set(0.5, 1)
+      actor.root.addChild(model)
+      actor.visual = { kind: 'live2d', model, height: model.height }
+
+      if (import.meta.env.DEV) {
+        console.debug('[stage] remote Live2D ready', {
+          id: actor.id,
+          width: model.width,
+          height: model.height,
+          textures: model.textures.length,
+        })
+      }
+      if (AVATAR_HAS_IDLE_MOTION) {
+        try {
+          await model.motion('Idle', 0, 1, { loop: true })
+        } catch (error) {
+          console.warn('[stage] 远端空闲动作启动失败。', error)
+        }
+      }
+      if (actor.expressionId !== DEFAULT_EXPRESSION_ID) {
+        await this.applyExpressionToVisual(actor.visual, actor.expressionId, false)
+      }
+      this.updateRemoteActor(actor, 0)
+    } catch (error) {
+      console.warn('[stage] 远端 Live2D 模型加载失败，改用占位化身。', error)
+    }
   }
 
   private createShadowTexture(): Texture {
@@ -626,6 +954,7 @@ export class StageEngine {
     }
 
     this.updateAvatar(deltaMs)
+    this.updateRemoteActors(deltaMs)
     this.updateBubble()
   }
 
@@ -680,9 +1009,70 @@ export class StageEngine {
     shadow.width = baseHeight * depthScale * 0.64
     shadow.height = baseHeight * depthScale * 0.2
     shadow.position.set(feetX, feetY + 3)
+    this.updateActorDepth(root, shadow, feetY)
 
     this.nameTag.position.set(feetX, feetY + 22)
     this.bubble.position.set(feetX, feetY - baseHeight * depthScale * breath - 18)
+  }
+
+  private updateRemoteActors(deltaMs: number): void {
+    for (const actor of this.remoteActors.values()) {
+      this.updateRemoteActor(actor, deltaMs)
+    }
+  }
+
+  private updateRemoteActor(actor: RemoteActorState, deltaMs: number): void {
+    const width = this.app.screen.width
+    const height = this.app.screen.height
+    if (width <= 0 || height <= 0) {
+      return
+    }
+
+    const distance = Math.hypot(
+      actor.target.x - actor.position.x,
+      actor.target.y - actor.position.y,
+    )
+    if (distance > REMOTE_SNAP_DISTANCE || deltaMs <= 0) {
+      actor.position.x = actor.target.x
+      actor.position.y = actor.target.y
+    } else {
+      const ease = 1 - Math.exp(-deltaMs / REMOTE_POSITION_EASE_MS)
+      actor.position.x += (actor.target.x - actor.position.x) * ease
+      actor.position.y += (actor.target.y - actor.position.y) * ease
+    }
+
+    if (actor.visual.kind === 'live2d') {
+      actor.visual.model.update(deltaMs)
+    }
+
+    const baseHeight = Math.min(height * 0.48, width * 0.62)
+    const depth = clamp((actor.position.y - WALK_BOUNDS.yMin) / FLOOR_RANGE, 0, 1)
+    const depthScale = 0.8 + depth * 0.28
+    const feetX = actor.position.x * width
+    const feetY = actor.position.y * height
+    const breath =
+      actor.visual.kind === 'placeholder' ? 1 + Math.sin(this.elapsed / 1250) * 0.005 : 1
+    const stepBob = actor.moving ? Math.abs(Math.sin(this.elapsed / 135)) * baseHeight * 0.012 : 0
+    const nativeHeight = actor.visual.height > 0 ? actor.visual.height : 1
+    const scale = (baseHeight / nativeHeight) * depthScale
+
+    actor.root.scale.set(scale * actor.facing, scale * breath)
+    actor.root.position.set(feetX, feetY - stepBob)
+    actor.shadow.width = baseHeight * depthScale * 0.64
+    actor.shadow.height = baseHeight * depthScale * 0.2
+    actor.shadow.position.set(feetX, feetY + 3)
+    actor.nameTag.container.position.set(feetX, feetY + 22)
+    this.updateActorDepth(actor.root, actor.shadow, feetY)
+  }
+
+  private updateActorDepth(root: Container, shadow: Sprite, feetY: number): void {
+    const depthIndex = Math.max(0, Math.round(feetY)) * 2
+    if (shadow.zIndex !== depthIndex) {
+      shadow.zIndex = depthIndex
+    }
+    if (root.zIndex !== depthIndex + 1) {
+      root.zIndex = depthIndex + 1
+    }
   }
 
   private updateBubble(): void {

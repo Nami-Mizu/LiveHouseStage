@@ -1,6 +1,6 @@
 # 架构设计（草案）
 
-版本：v0.7（2026-12-31；补充 PostgreSQL/Redis、邮箱验证与密码找回、限流、36 项测试的实现状态）
+版本：v0.8（2026-12-31；补充 PostgreSQL/Redis、邮箱验证与密码找回、限流、20 Hz 舞台同步、空间音频与 38 项测试的实现状态）
 适用范围：P2 MVP；所有结论需经 P1 spike 验证后更新。
 
 ## 1. 系统总览
@@ -101,34 +101,35 @@ Live2D 合成流程：
 - 代码位于 `apps/server/`，共享协议类型与 zod schema 位于 `packages/protocol/`；使用 Fastify 5、`@fastify/cookie`、`@fastify/websocket`、MessagePack、Argon2id、zod、`pg`、`ioredis` 与 `nodemailer`。运行和接口说明见 [apps/server/README.md](../apps/server/README.md)。
 - 账号安全：异步 `Store` 接口，未配置数据库时本地回退 `MemoryStore`，配置后使用 `PostgresStore` 并在启动时自动执行 SQL 迁移；邮箱验证（24 小时一次性令牌，注册即发送邮件，登录不强制验证）、密码找回（1 小时一次性令牌，成功后撤销全部会话）、重发验证；`GET /api/auth/email/verify` 与 `GET /api/auth/password/reset` 返回服务端 HTML 页面。固定窗口限流在配置 `REDIS_URL` 时使用 Redis（`ioredis`），否则使用内存；生产环境强制要求 `DATABASE_URL`、`REDIS_URL`、`LHS_PUBLIC_URL`、`LHS_SMTP_URL`。
 - HTTP：`/api/health`、注册/登录/登出/当前会话、邮箱验证/重发、密码忘记/重置、`/api/backgrounds/:filename`（登录后解密背景）、`/api/lobby`、昵称修改（24 小时冷却）、设置修改、好友请求/应答/删除、拉黑列表与操作、语音状态查询与 LiveKit token 签发。错误统一为 `{ error: { code, message } }`；限流返回 429 并带 `Retry-After`。
-- WebSocket `/ws`：通过会话 Cookie 在升级前鉴权；客户端发 `lobby.join`（客厅自动/指定编号、卧室空房/好友卧室）、`room.leave`、`chat.send`；服务端发 `lobby.snapshot`、`room.joined`、`room.members`、`room.left`、`chat.message`、`error`。同一账号只保留一条连接；聊天上限 300 字并有基础频率限制。
+- WebSocket `/ws`：通过会话 Cookie 在升级前鉴权；客户端发 `lobby.join`（客厅自动/指定编号、卧室空房/好友卧室）、`room.leave`、`chat.send`、`stage.update`、`stage.action`；服务端发 `lobby.snapshot`、`room.joined`、`room.members`、`room.left`、`room.state`（20Hz 演员快照）、`stage.action`、`chat.message`、`error`。同一账号只保留一条连接；聊天上限 300 字、每 2 秒最多 10 条；舞台更新每秒最多 45 次、动作每 2 秒最多 10 次。
 - 房间池：默认 3 个客厅（12 人）+ 12 个卧室（6 人），上限 50 / 200；房间 ID 为 `living-01`、`bedroom-001` 等，场景键按协议列表（客厅 4 种、卧室 5 种）循环分配。好友卧室必须校验好友关系、可见性、允许加入和容量。
-- 配置：`LHS_HOST`、`LHS_PORT` / `PORT`、`LHS_LIVING_ROOMS`、`LHS_BEDROOM_ROOMS`、`LHS_SECURE_COOKIE`、`LHS_TRUST_PROXY`、`DATABASE_URL`、`REDIS_URL`、`LHS_PUBLIC_URL`、`LHS_SMTP_URL`、`LHS_EMAIL_FROM`、`LIVEKIT_URL`、`LIVEKIT_API_KEY`、`LIVEKIT_API_SECRET`（三项必须同时设置，URL 必须是 `ws://` 或 `wss://`）、`LHS_ASSET_KEY`、`LHS_BACKGROUND_DIR`；服务端入口会加载仓库根 `.env`，生产环境强制要求 `DATABASE_URL`、`REDIS_URL`、`LHS_PUBLIC_URL`、`LHS_SMTP_URL`。账号/会话、好友、设置与一次性令牌持久化在 PostgreSQL（开发可回退内存）；在线状态、房间占用与聊天状态仍为进程内，重启会丢失。尚未实现 20 Hz 状态同步、CORS/CSRF、真实 PostgreSQL/Redis 多节点验证与 LiveKit SFU 生产部署；生产部署脚本/模板与 Electron 套壳已提供（桌面壳已加载 Web 客户端验证；部署与打包尚未实机验证）。Web 客户端已接入；本地 SFU 双客户端语音回归已通过。
-- 自动化测试：Node test runner + tsx，当前 36 项（认证 5、好友 3、房间/WS 5、昵称 2、语音 3、背景 4、PostgreSQL 4、限流器 2、账号安全 8），通过 `pnpm test` 运行；PostgreSQL 集成测试使用 PGlite，Web 端已另做人工浏览器回归。
+- 配置：`LHS_HOST`、`LHS_PORT` / `PORT`、`LHS_LIVING_ROOMS`、`LHS_BEDROOM_ROOMS`、`LHS_SECURE_COOKIE`、`LHS_TRUST_PROXY`、`DATABASE_URL`、`REDIS_URL`、`LHS_PUBLIC_URL`、`LHS_SMTP_URL`、`LHS_EMAIL_FROM`、`LIVEKIT_URL`、`LIVEKIT_API_KEY`、`LIVEKIT_API_SECRET`（三项必须同时设置，URL 必须是 `ws://` 或 `wss://`）、`LHS_ASSET_KEY`、`LHS_BACKGROUND_DIR`；服务端入口会加载仓库根 `.env`，生产环境强制要求 `DATABASE_URL`、`REDIS_URL`、`LHS_PUBLIC_URL`、`LHS_SMTP_URL`。账号/会话、好友、设置与一次性令牌持久化在 PostgreSQL（开发可回退内存）；在线状态、房间占用、聊天与舞台同步状态仍为进程内，重启会丢失。20 Hz 舞台位置/动作/表情同步与空间音频已实现并通过双客户端本地回归；CORS/CSRF、真实 PostgreSQL/Redis 多节点验证与 LiveKit SFU 生产部署尚未完成；生产部署脚本/模板与 Electron 套壳已提供（桌面壳已加载 Web 客户端验证；部署与打包尚未实机验证）。Web 客户端已接入，本地 SFU 双客户端语音与舞台同步回归已通过。
+- 自动化测试：Node test runner + tsx，当前 38 项（认证 5、好友 3、房间/WS 5、阶段同步 2、昵称 2、语音 3、背景 4、PostgreSQL 4、限流器 2、账号安全 8），通过 `pnpm test` 运行；PostgreSQL 集成测试使用 PGlite，Web 端已另做人工浏览器回归。
 
 ## 4. 实时协议
 
-> 本节是目标房间状态同步协议，尚未实现；首版实际的账号、大厅、加入房间、聊天与 LiveKit token（HTTP）行为见 3.4 与 [apps/server/README.md](../apps/server/README.md)（首版没有 `seq`、20 Hz 状态或 LiveKit 事件）。
+> 首版房间/舞台协议已实现（协议版本 0）；事件与限流细节见 [apps/server/README.md](../apps/server/README.md)。当前没有 `seq`、速度校验、断线快照恢复或 LiveKit 事件（语音信令走 LiveKit，凭证由 HTTP 签发）。
 
-消息信封：`{ "v": 0, "t": "事件名", "seq": 123, ... }`；WebSocket 二进制用 msgpack，zod 校验。
+消息信封：`{ "v": 0, "t": "事件名", ... }`；WebSocket 二进制用 msgpack，zod 校验。
 
 ```text
 客户端 → 服务端
-  room.join       { roomId, avatarId }
-  self.state      { x, y, scale, facing, motion, params, seq }
-  emote.play      { emoteId }
-  chat.send       { channel, text, bubbleThemeId? }
+  lobby.join      { option }                         账号/大厅加入（见 3.4）
+  room.leave
+  chat.send       { text }
+  stage.update    { x, y, facing, moving, expressionId }  20Hz 舞台姿态
+  stage.action    { motionId }
 
 服务端 → 客户端
-  room.snapshot   { tick, entities: [...], roomMeta }
-  room.delta      { tick, entities: [...] }
-  chat.message    { id, userId, channel, text, createdAt, bubbleThemeId? }
-  system          { code, message }
+  room.state      { roomId, actors: [{ id, x, y, facing, moving, expressionId }] }  20Hz
+  stage.action    { roomId, userId, motionId }
+  lobby.snapshot / room.joined / room.members / room.left / chat.message / error
 ```
 
-- 服务端校验：坐标边界、移动速度、字段长度、频率限制；不做物理模拟与渲染。
-- 客户端插值 100–150ms；最大外推 250ms；误差超过阈值时校正。
-- 状态频道与文字频道分开限流；文字与表情消息带服务端时间戳。
+- 服务端校验：阶段坐标必须落在舞台可行走范围（x 0.14–0.8，y 0.68–0.92）；`facing` 为 ±1；`expressionId`/`motionId` 长度上限 32；`stage.update` 每秒最多 45 次、`stage.action` 每 2 秒最多 10 次；不做移动速度校验。
+- 客户端以 20Hz 发送本地姿态；服务端按 20Hz 向房间广播 `room.state` 全量演员快照，远端角色位置用约 90ms 缓动，动作通过 `stage.action` 单独广播。
+- 房间内同步状态只在进程内保存，断线/离开后移除；重连需要重新 `lobby.join`，没有 `seq`、快照恢复与座位宽限期。
+- 后续目标包括 `seq`、客户端 100–150ms 插值与 250ms 最大外推、移动速度校验、状态压缩/远处降频与断线快照恢复。
 - 语音位置复用同一份快照；音频本身走 LiveKit。
 - 大厅、账号与好友相关事件（登录、好友请求、presence、匹配、指定房间/好友卧室）不在房间内广播，只通过 HTTP API 和个人 WebSocket 频道发送；详见 [MULTIPLAYER.md](MULTIPLAYER.md)。`room.join` 只接受服务端已校验的房间与 token。
 
@@ -137,6 +138,7 @@ Live2D 合成流程：
 - 每个房间实例对应一个 LiveKit 房间；官方客厅/卧室实例也使用独立 LiveKit 房间，命名在实现时确定。
 - 服务端签发短期 token（身份、房间、权限）；客户端连 LiveKit 发布/订阅音频。
 - 空间音频在客户端计算：根据自己与说话者的舞台位置计算距离衰减和左右声像；可设置音量下限与静音。
+- **首版实现（2026-12-31）**：自动开麦、静音、成员音量与基于舞台位置的距离衰减/左右声像已接入，并通过本地 SFU 双客户端回归；PTT、按用户屏蔽、设备切换与环境处理仍待实现。
 - 默认 PTT；支持独立静音、屏蔽某用户语音、设备选择、回声/噪声处理开关。
 - 私密语音区：MVP 通过语音区/过滤实现；后续可映射到 LiveKit 子房间。
 - 音频提示音（进出房、气泡）可关闭。

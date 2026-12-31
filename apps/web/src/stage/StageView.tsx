@@ -1,3 +1,4 @@
+import type { RoomMember, StageActor, StagePose } from '@lhs/protocol'
 import { useEffect, useRef, useState } from 'react'
 import type { SceneDefinition } from '../scenes'
 import { StageEngine } from './StageEngine'
@@ -12,12 +13,25 @@ export interface StageMotion {
   sequence: number
 }
 
+export interface StageViewHandle {
+  getLocalStagePose(): StagePose
+  setRemoteActors(actors: readonly StageActor[]): void
+  playRemoteMotion(userId: string, motionId: string): void
+  clearRemoteActors(): void
+}
+
+export interface StageViewApiRef {
+  current: StageViewHandle | null
+}
+
 interface StageViewProps {
   scene: SceneDefinition
   speech: StageSpeech | null
   expressionId: string
   motion: StageMotion | null
   backgroundsEnabled: boolean
+  members: readonly RoomMember[]
+  apiRef?: StageViewApiRef
 }
 
 export function StageView({
@@ -26,6 +40,8 @@ export function StageView({
   expressionId,
   motion,
   backgroundsEnabled,
+  members,
+  apiRef,
 }: StageViewProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const [engine, setEngine] = useState<StageEngine | null>(null)
@@ -67,6 +83,30 @@ export function StageView({
       setAvatarKind(null)
     }
   }, [])
+
+  useEffect(() => {
+    engine?.setMembers(members)
+  }, [engine, members])
+
+  useEffect(() => {
+    if (!engine || !apiRef) {
+      return
+    }
+
+    const handle: StageViewHandle = {
+      getLocalStagePose: () => engine.getLocalStagePose(),
+      setRemoteActors: (actors) => engine.setRemoteActors(actors),
+      playRemoteMotion: (userId, motionId) => engine.playRemoteMotion(userId, motionId),
+      clearRemoteActors: () => engine.clearRemoteActors(),
+    }
+    apiRef.current = handle
+
+    return () => {
+      if (apiRef.current === handle) {
+        apiRef.current = null
+      }
+    }
+  }, [engine, apiRef])
 
   useEffect(() => {
     if (!engine) {

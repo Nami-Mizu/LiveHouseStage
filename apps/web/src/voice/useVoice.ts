@@ -1,4 +1,4 @@
-import type { VoiceCredentials } from '@lhs/protocol'
+import { STAGE_INITIAL_POSITION, type VoiceCredentials } from '@lhs/protocol'
 import {
   type RemoteAudioTrack,
   type RemoteParticipant,
@@ -17,9 +17,25 @@ export interface VoiceParticipantEntry {
   volume: number
 }
 
+export interface SpatialPosition {
+  id: string
+  x: number
+  y: number
+}
+
+interface SpatialTrackNodes {
+  identity: string
+  gain: GainNode
+  panner: StereoPannerNode
+}
+
 const VOLUME_STORAGE_KEY = 'lhs.voice.volumes.v1'
 export const VOICE_VOLUME_MIN = 0
 export const VOICE_VOLUME_MAX = 200
+const SPATIAL_MAX_DISTANCE = 0.7
+const SPATIAL_MIN_GAIN = 0.04
+const SPATIAL_SMOOTHING_SECONDS = 0.08
+const SPATIAL_PAN_RANGE = 0.35
 
 function clampVolume(value: number): number {
   if (!Number.isFinite(value)) {
@@ -82,6 +98,50 @@ export function useVoice() {
   }
   const volumesRef = useRef<Record<string, number>>(initialVolumes.current)
   const roomRef = useRef<Room | null>(null)
+  const audioContextRef = useRef<AudioContext | null>(null)
+  const spatialNodesRef = useRef(new Map<RemoteTrack, SpatialTrackNodes>())
+  const selfPositionRef = useRef<{ x: number; y: number }>({
+    x: STAGE_INITIAL_POSITION.x,
+    y: STAGE_INITIAL_POSITION.y,
+  })
+  const remotePositionsRef = useRef(new Map<string, { x: number; y: number }>())
+
+  const applySpatialAudio = useCallback(() => {
+    const context = audioContextRef.current
+    if (!context) {
+      return
+    }
+    const now = context.currentTime
+    const self = selfPositionRef.current
+    for (const nodes of spatialNodesRef.current.values()) {
+      const remote = remotePositionsRef.current.get(nodes.identity)
+      if (!remote) {
+        nodes.gain.gain.setTargetAtTime(1, now, SPATIAL_SMOOTHING_SECONDS)
+        nodes.panner.pan.setTargetAtTime(0, now, SPATIAL_SMOOTHING_SECONDS)
+        continue
+      }
+      const dx = remote.x - self.x
+      const dy = remote.y - self.y
+      const distance = Math.hypot(dx, dy)
+      const attenuation = Math.max(SPATIAL_MIN_GAIN, 1 - distance / SPATIAL_MAX_DISTANCE)
+      const pan = Math.max(-1, Math.min(1, dx / SPATIAL_PAN_RANGE))
+      nodes.gain.gain.setTargetAtTime(attenuation, now, SPATIAL_SMOOTHING_SECONDS)
+      nodes.panner.pan.setTargetAtTime(pan, now, SPATIAL_SMOOTHING_SECONDS)
+    }
+  }, [])
+
+  const disposeSpatialAudio = useCallback(() => {
+    for (const [track, nodes] of spatialNodesRef.current) {
+      try {
+        ;(track as RemoteAudioTrack).setWebAudioPlugins([])
+      } catch {
+        // The room may already be tearing down its audio graph.
+      }
+      nodes.gain.disconnect()
+      nodes.panner.disconnect()
+    }
+    spatialNodesRef.current.clear()
+  }, [])
 
   const disposeAudioElements = useCallback(() => {
     for (const element of elementsRef.current.values()) {
@@ -108,20 +168,61 @@ export function useVoice() {
     void element.play().catch(() => undefined)
   }, [])
 
-  const removeRemoteAudio = useCallback((track: RemoteTrack) => {
-    const element = elementsRef.current.get(track)
-    if (element) {
-      element.remove()
-      elementsRef.current.delete(track)
-    }
-    if (track.kind === Track.Kind.Audio) {
-      try {
-        ;(track as RemoteAudioTrack).detach()
-      } catch {
-        // The track may already be detached while the room is shutting down.
+  const attachSpatialAudio = useCallback(
+    (track: RemoteTrack, identity: string) => {
+      const context = audioContextRef.current
+      if (!context || track.kind !== Track.Kind.Audio || spatialNodesRef.current.has(track)) {
+        return
       }
+
+      const gain = context.createGain()
+      const panner = context.createStereoPanner()
+      try {
+        ;(track as RemoteAudioTrack).setWebAudioPlugins([gain, panner])
+      } catch {
+        gain.disconnect()
+        panner.disconnect()
+        return
+      }
+      spatialNodesRef.current.set(track, { identity, gain, panner })
+      applySpatialAudio()
+    },
+    [applySpatialAudio],
+  )
+
+  const detachSpatialAudio = useCallback((track: RemoteTrack) => {
+    const nodes = spatialNodesRef.current.get(track)
+    if (!nodes) {
+      return
     }
+    spatialNodesRef.current.delete(track)
+    try {
+      ;(track as RemoteAudioTrack).setWebAudioPlugins([])
+    } catch {
+      // The room may already be tearing down its audio graph.
+    }
+    nodes.gain.disconnect()
+    nodes.panner.disconnect()
   }, [])
+
+  const removeRemoteAudio = useCallback(
+    (track: RemoteTrack) => {
+      const element = elementsRef.current.get(track)
+      if (element) {
+        element.remove()
+        elementsRef.current.delete(track)
+      }
+      if (track.kind === Track.Kind.Audio) {
+        detachSpatialAudio(track)
+        try {
+          ;(track as RemoteAudioTrack).detach()
+        } catch {
+          // The track may already be detached while the room is shutting down.
+        }
+      }
+    },
+    [detachSpatialAudio],
+  )
 
   const resetRoomState = useCallback(() => {
     roomRef.current = null
@@ -129,19 +230,35 @@ export function useVoice() {
     setMicEnabled(false)
     setCanPlayAudio(true)
     setParticipants([])
+    disposeSpatialAudio()
     disposeAudioElements()
-  }, [disposeAudioElements])
+    selfPositionRef.current = { x: STAGE_INITIAL_POSITION.x, y: STAGE_INITIAL_POSITION.y }
+    remotePositionsRef.current = new Map()
+  }, [disposeAudioElements, disposeSpatialAudio])
 
   const disconnect = useCallback(async () => {
     const room = roomRef.current
-    if (!room) {
+    const context = audioContextRef.current
+    if (!room && !context) {
       return
     }
     resetRoomState()
-    try {
-      await room.disconnect()
-    } catch {
-      // A disconnected LiveKit room is already in the desired state.
+    if (room) {
+      try {
+        await room.disconnect()
+      } catch {
+        // A disconnected LiveKit room is already in the desired state.
+      }
+    }
+    if (audioContextRef.current === context) {
+      audioContextRef.current = null
+    }
+    if (context && context.state !== 'closed') {
+      try {
+        await context.close()
+      } catch {
+        // The context may have been closed while the room was disconnecting.
+      }
     }
   }, [resetRoomState])
 
@@ -149,13 +266,16 @@ export function useVoice() {
     async (credentials: VoiceCredentials): Promise<boolean> => {
       await disconnect()
 
+      const audioContext = new AudioContext()
+      audioContextRef.current = audioContext
+
       const host = document.createElement('div')
       host.id = 'lhs-voice-audio'
       host.hidden = true
       document.body.appendChild(host)
       audioHostRef.current = host
 
-      const room = new Room({ webAudioMix: true })
+      const room = new Room({ webAudioMix: { audioContext } })
       roomRef.current = room
       setPhase('connecting')
       setCanPlayAudio(true)
@@ -175,6 +295,7 @@ export function useVoice() {
         }
         if (track.kind === Track.Kind.Audio) {
           attachRemoteAudio(track)
+          attachSpatialAudio(track, participant.identity)
           applyParticipantVolume(participant)
         }
       })
@@ -210,8 +331,14 @@ export function useVoice() {
         }
       })
       room.on(RoomEvent.Disconnected, () => {
-        if (roomRef.current === room) {
-          resetRoomState()
+        if (roomRef.current !== room) {
+          return
+        }
+        resetRoomState()
+        const context = audioContextRef.current
+        audioContextRef.current = null
+        if (context && context.state !== 'closed') {
+          void context.close().catch(() => undefined)
         }
       })
 
@@ -226,6 +353,16 @@ export function useVoice() {
         } catch {
           // Ignore cleanup failures after a failed connection.
         }
+        if (audioContextRef.current === audioContext) {
+          audioContextRef.current = null
+        }
+        if (audioContext.state !== 'closed') {
+          try {
+            await audioContext.close()
+          } catch {
+            // The context may already be closed after a failed connection.
+          }
+        }
         throw error
       }
 
@@ -234,6 +371,16 @@ export function useVoice() {
           await room.disconnect()
         } catch {
           // Ignore cleanup failures after a cancelled connection.
+        }
+        if (audioContextRef.current === audioContext) {
+          audioContextRef.current = null
+        }
+        if (audioContext.state !== 'closed') {
+          try {
+            await audioContext.close()
+          } catch {
+            // The context may already be closed after a cancelled connection.
+          }
         }
         return false
       }
@@ -247,6 +394,7 @@ export function useVoice() {
         for (const publication of participant.audioTrackPublications.values()) {
           if (publication.track) {
             attachRemoteAudio(publication.track)
+            attachSpatialAudio(publication.track, participant.identity)
           }
         }
       }
@@ -263,7 +411,7 @@ export function useVoice() {
       }
       return roomRef.current === room && room.localParticipant.isMicrophoneEnabled
     },
-    [attachRemoteAudio, disconnect, removeRemoteAudio, resetRoomState],
+    [attachRemoteAudio, attachSpatialAudio, disconnect, removeRemoteAudio, resetRoomState],
   )
 
   const toggleMicrophone = useCallback(async () => {
@@ -281,6 +429,10 @@ export function useVoice() {
     const room = roomRef.current
     if (!room) {
       return
+    }
+    const context = audioContextRef.current
+    if (context?.state === 'suspended') {
+      await context.resume()
     }
     await room.startAudio()
     if (roomRef.current === room) {
@@ -304,16 +456,52 @@ export function useVoice() {
     setParticipants(buildParticipants(room, volumesRef.current))
   }, [])
 
+  const setSelfSpatialPosition = useCallback(
+    (x: number, y: number) => {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) {
+        return
+      }
+      const self = selfPositionRef.current
+      if (self.x === x && self.y === y) {
+        return
+      }
+      selfPositionRef.current = { x, y }
+      applySpatialAudio()
+    },
+    [applySpatialAudio],
+  )
+
+  const setRemoteSpatialPositions = useCallback(
+    (positions: readonly SpatialPosition[]) => {
+      const next = new Map<string, { x: number; y: number }>()
+      for (const position of positions) {
+        if (!Number.isFinite(position.x) || !Number.isFinite(position.y)) {
+          continue
+        }
+        next.set(position.id, { x: position.x, y: position.y })
+      }
+      remotePositionsRef.current = next
+      applySpatialAudio()
+    },
+    [applySpatialAudio],
+  )
+
   useEffect(() => {
     return () => {
       const room = roomRef.current
+      const context = audioContextRef.current
       roomRef.current = null
+      audioContextRef.current = null
       if (room) {
         void room.disconnect().catch(() => undefined)
       }
+      disposeSpatialAudio()
       disposeAudioElements()
+      if (context && context.state !== 'closed') {
+        void context.close().catch(() => undefined)
+      }
     }
-  }, [disposeAudioElements])
+  }, [disposeAudioElements, disposeSpatialAudio])
 
   return {
     canPlayAudio,
@@ -323,6 +511,8 @@ export function useVoice() {
     participants,
     phase,
     resumeAudio,
+    setRemoteSpatialPositions,
+    setSelfSpatialPosition,
     setUserVolume,
     toggleMicrophone,
   }

@@ -8,7 +8,7 @@ import type {
   ChatMessage as ServerChatMessage,
   ServerMessage,
 } from '@lhs/protocol'
-import { WS_PROTOCOL_VERSION } from '@lhs/protocol'
+import { STAGE_SYNC_INTERVAL_MS, WS_PROTOCOL_VERSION } from '@lhs/protocol'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api, getErrorMessage } from './api'
 import { DEFAULT_EXPRESSION_ID } from './avatar'
@@ -27,7 +27,12 @@ import {
   useLocalNotifications,
 } from './notifications/useLocalNotifications'
 import { DEFAULT_SCENE, findScene } from './scenes'
-import { type StageMotion, type StageSpeech, StageView } from './stage/StageView'
+import {
+  type StageMotion,
+  type StageSpeech,
+  StageView,
+  type StageViewHandle,
+} from './stage/StageView'
 import { useVoice } from './voice/useVoice'
 
 type AppPanel = 'lobby' | 'feature' | 'quick-actions'
@@ -93,6 +98,7 @@ export default function App() {
   const [speech, setSpeech] = useState<StageSpeech | null>(null)
   const [expressionId, setExpressionId] = useState(DEFAULT_EXPRESSION_ID)
   const [motion, setMotion] = useState<StageMotion | null>(null)
+  const [stageSyncReady, setStageSyncReady] = useState(false)
 
   const socketRef = useRef<LobbySocket | null>(null)
   const roomIdRef = useRef<string | null>(null)
@@ -104,6 +110,7 @@ export default function App() {
   const speechSequence = useRef(0)
   const motionSequence = useRef(0)
   const lobbyAutoOpened = useRef(false)
+  const stageApiRef = useRef<StageViewHandle | null>(null)
   const voice = useVoice()
 
   const sessionId = session?.id ?? null
@@ -187,6 +194,11 @@ export default function App() {
     }
   }, [sessionId, socketStatus])
 
+  const clearRemoteStage = useCallback(() => {
+    stageApiRef.current?.clearRemoteActors()
+    voice.setRemoteSpatialPositions([])
+  }, [voice.setRemoteSpatialPositions])
+
   const handleServerMessage = useCallback(
     (message: ServerMessage) => {
       switch (message.t) {
@@ -251,6 +263,8 @@ export default function App() {
               setMembers([])
               setMessages([])
               setSpeech(null)
+              clearRemoteStage()
+              setStageSyncReady(false)
               setAppPanel('lobby')
             }
             break
@@ -265,6 +279,8 @@ export default function App() {
           break
         }
         case 'room.joined': {
+          clearRemoteStage()
+          setStageSyncReady(true)
           roomIdRef.current = message.room.id
           setCurrentRoom(message.room)
           setMembers(message.members)
@@ -286,7 +302,24 @@ export default function App() {
             setMembers([])
             setMessages([])
             setSpeech(null)
+            clearRemoteStage()
+            setStageSyncReady(false)
             setAppPanel('lobby')
+          }
+          break
+        }
+        case 'room.state': {
+          if (roomIdRef.current !== message.roomId) {
+            return
+          }
+          const remoteActors = message.actors.filter((actor) => actor.id !== sessionId)
+          stageApiRef.current?.setRemoteActors(remoteActors)
+          voice.setRemoteSpatialPositions(remoteActors)
+          break
+        }
+        case 'stage.action': {
+          if (roomIdRef.current === message.roomId && message.userId !== sessionId) {
+            stageApiRef.current?.playRemoteMotion(message.userId, message.motionId)
           }
           break
         }
@@ -322,7 +355,7 @@ export default function App() {
         }
       }
     },
-    [notify, sessionId, setAppPanel, showNotice],
+    [clearRemoteStage, notify, sessionId, setAppPanel, showNotice, voice.setRemoteSpatialPositions],
   )
 
   useEffect(() => {
@@ -334,6 +367,8 @@ export default function App() {
       setMembers([])
       setMessages([])
       setSpeech(null)
+      clearRemoteStage()
+      setStageSyncReady(false)
       roomIdRef.current = null
       return
     }
@@ -350,6 +385,8 @@ export default function App() {
           setMessages([])
           setSpeech(null)
           setAppPanel(null)
+          clearRemoteStage()
+          setStageSyncReady(false)
           roomIdRef.current = null
           lobbyAutoOpened.current = false
           knownIncomingRequestIdsRef.current = null
@@ -364,13 +401,20 @@ export default function App() {
           setMembers([])
           setMessages([])
           setSpeech(null)
+          clearRemoteStage()
+          setStageSyncReady(false)
           if (panelRef.current === null) {
             setAppPanel('lobby')
           }
         }
       },
       onMessage: handleServerMessage,
-      onStatus: (status) => setSocketStatus(status),
+      onStatus: (status) => {
+        setSocketStatus(status)
+        if (status !== 'connected') {
+          setStageSyncReady(false)
+        }
+      },
     })
     socketRef.current = socket
     socket.connect()
@@ -381,7 +425,32 @@ export default function App() {
         socketRef.current = null
       }
     }
-  }, [handleServerMessage, sessionId, setAppPanel, showNotice])
+  }, [clearRemoteStage, handleServerMessage, sessionId, setAppPanel, showNotice])
+
+  useEffect(() => {
+    if (currentRoomId === null || socketStatus !== 'connected' || !stageSyncReady) {
+      return
+    }
+    const sendStageState = () => {
+      const pose = stageApiRef.current?.getLocalStagePose()
+      if (!pose) {
+        return
+      }
+      voice.setSelfSpatialPosition(pose.x, pose.y)
+      socketRef.current?.send({
+        v: WS_PROTOCOL_VERSION,
+        t: 'stage.update',
+        x: pose.x,
+        y: pose.y,
+        facing: pose.facing,
+        moving: pose.moving,
+        expressionId: pose.expressionId,
+      })
+    }
+    sendStageState()
+    const timer = window.setInterval(sendStageState, STAGE_SYNC_INTERVAL_MS)
+    return () => window.clearInterval(timer)
+  }, [currentRoomId, socketStatus, stageSyncReady, voice.setSelfSpatialPosition])
 
   useEffect(() => {
     if (!sessionId || !lobby || lobby.currentRoomId) {
@@ -417,6 +486,7 @@ export default function App() {
     setVoiceEnabled(null)
     setSocketStatus('disconnected')
     setChatOpen(readInitialChatOpen())
+    clearRemoteStage()
     roomIdRef.current = null
     lobbyAutoOpened.current = false
     knownIncomingRequestIdsRef.current = null
@@ -445,6 +515,7 @@ export default function App() {
     setVoiceEnabled(null)
     setAppPanel(null)
     setFeatureTab('profile')
+    clearRemoteStage()
     roomIdRef.current = null
     lobbyAutoOpened.current = false
     knownIncomingRequestIdsRef.current = null
@@ -500,6 +571,9 @@ export default function App() {
   const handleMotion = (id: string) => {
     motionSequence.current += 1
     setMotion({ id, sequence: motionSequence.current })
+    if (roomIdRef.current !== null && stageSyncReady) {
+      sendSocketMessage({ v: WS_PROTOCOL_VERSION, t: 'stage.action', motionId: id })
+    }
   }
 
   const handleConnectVoice = async () => {
@@ -593,6 +667,8 @@ export default function App() {
         speech={speech}
         expressionId={expressionId}
         motion={motion}
+        members={members}
+        apiRef={stageApiRef}
       />
       <div className="stage-vignette" aria-hidden="true" />
 

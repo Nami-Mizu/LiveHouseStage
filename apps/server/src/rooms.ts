@@ -10,6 +10,10 @@ import {
   type RoomRef,
   type RoomType,
   type RoomView,
+  STAGE_DEFAULT_EXPRESSION_ID,
+  STAGE_INITIAL_POSITION,
+  type StageActor,
+  type StagePose,
 } from '@lhs/protocol'
 import { AppError } from './errors.ts'
 
@@ -31,6 +35,7 @@ interface InternalRoom {
   capacity: number
   sceneKey: RoomView['sceneKey']
   members: Map<string, RoomMember>
+  stage: Map<string, StageActor>
 }
 
 function sceneKeyFor<T extends string>(keys: readonly T[], index: number): T {
@@ -96,6 +101,11 @@ export class RoomPool {
       id: member.id,
       nickname: member.nickname,
     }))
+  }
+
+  getStageActors(roomId: string): StageActor[] {
+    const room = this.getInternalRoom(roomId)
+    return [...room.stage.values()].map((actor) => ({ ...actor }))
   }
 
   getCurrentRoomId(userId: string): string | null {
@@ -164,8 +174,32 @@ export class RoomPool {
     const room = this.getInternalRoom(roomId)
     this.assertSpace(room)
     room.members.set(member.id, { id: member.id, nickname: member.nickname })
+    room.stage.set(member.id, {
+      id: member.id,
+      ...STAGE_INITIAL_POSITION,
+      facing: 1,
+      moving: false,
+      expressionId: STAGE_DEFAULT_EXPRESSION_ID,
+    })
     this.roomIdByUser.set(member.id, room.id)
     return this.toRoomView(room)
+  }
+
+  updateStagePose(userId: string, pose: StagePose): StageActor | null {
+    const roomId = this.roomIdByUser.get(userId)
+    if (!roomId) {
+      return null
+    }
+    const actor = this.roomById.get(roomId)?.stage.get(userId)
+    if (!actor) {
+      return null
+    }
+    actor.x = pose.x
+    actor.y = pose.y
+    actor.facing = pose.facing
+    actor.moving = pose.moving
+    actor.expressionId = pose.expressionId
+    return { ...actor }
   }
 
   updateMemberNickname(userId: string, nickname: string): boolean {
@@ -188,6 +222,7 @@ export class RoomPool {
     }
     const room = this.getInternalRoom(roomId)
     room.members.delete(userId)
+    room.stage.delete(userId)
     this.roomIdByUser.delete(userId)
     return { roomId, members: this.getMembers(roomId) }
   }
@@ -205,6 +240,7 @@ export class RoomPool {
       capacity: ROOM_CAPACITIES[type],
       sceneKey,
       members: new Map(),
+      stage: new Map(),
     }
     this.rooms.push(room)
     this.roomById.set(room.id, room)

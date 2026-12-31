@@ -9,6 +9,7 @@ import {
   type OutgoingFriendRequest,
   type RoomView,
   type ServerMessage,
+  STAGE_SYNC_INTERVAL_MS,
   WS_PROTOCOL_VERSION,
 } from '@lhs/protocol'
 import { decode, encode } from '@msgpack/msgpack'
@@ -19,6 +20,10 @@ import type { Store } from './store.ts'
 
 const CHAT_RATE_WINDOW_MS = 2_000
 const CHAT_RATE_MAX_MESSAGES = 10
+const STAGE_UPDATE_RATE_WINDOW_MS = 1_000
+const STAGE_UPDATE_RATE_MAX = 45
+const STAGE_ACTION_RATE_WINDOW_MS = 2_000
+const STAGE_ACTION_RATE_MAX = 10
 
 export interface RealtimeLogger {
   error(error: unknown, message: string): void
@@ -29,6 +34,10 @@ interface Connection {
   userId: string
   chatWindowStartedAt: number
   chatCount: number
+  stageUpdateWindowStartedAt: number
+  stageUpdateCount: number
+  stageActionWindowStartedAt: number
+  stageActionCount: number
   processing: Promise<void>
 }
 
@@ -44,12 +53,18 @@ function rawDataToBytes(data: RawData): Uint8Array {
 
 export class Realtime {
   private readonly connections = new Map<string, Connection>()
+  private readonly stageTimer: NodeJS.Timeout
 
   constructor(
     private readonly store: Store,
     private readonly rooms: RoomPool,
     private readonly logger: RealtimeLogger,
-  ) {}
+  ) {
+    this.stageTimer = setInterval(() => {
+      this.broadcastRoomStates()
+    }, STAGE_SYNC_INTERVAL_MS)
+    this.stageTimer.unref()
+  }
 
   async accept(socket: WebSocket, userId: string): Promise<void> {
     const previous = this.connections.get(userId)
@@ -63,6 +78,10 @@ export class Realtime {
       userId,
       chatWindowStartedAt: 0,
       chatCount: 0,
+      stageUpdateWindowStartedAt: 0,
+      stageUpdateCount: 0,
+      stageActionWindowStartedAt: 0,
+      stageActionCount: 0,
       processing: Promise.resolve(),
     }
     this.connections.set(userId, connection)
@@ -128,6 +147,7 @@ export class Realtime {
   }
 
   closeAll(): void {
+    clearInterval(this.stageTimer)
     const connections = [...this.connections.values()]
     for (const connection of connections) {
       this.removeFromRoom(connection.userId, null)
@@ -188,6 +208,12 @@ export class Realtime {
       case 'chat.send':
         await this.sendChat(connection, message.text)
         return
+      case 'stage.update':
+        this.updateStage(connection, message)
+        return
+      case 'stage.action':
+        this.sendStageAction(connection, message.motionId)
+        return
     }
   }
 
@@ -231,6 +257,7 @@ export class Realtime {
       room: updatedRoom,
       members,
     })
+    this.sendRoomState(connection, updatedRoom.id)
     this.notifyRoomMembers(updatedRoom.id, user.id)
     await this.broadcastLobbySnapshots()
   }
@@ -271,6 +298,104 @@ export class Realtime {
     }
     this.removeFromRoom(connection.userId, connection)
     await this.broadcastLobbySnapshots()
+  }
+
+  private sendRoomState(connection: Connection, roomId: string): void {
+    this.sendMessage(connection, {
+      v: WS_PROTOCOL_VERSION,
+      t: 'room.state',
+      roomId,
+      actors: this.rooms.getStageActors(roomId),
+    })
+  }
+
+  private updateStage(
+    connection: Connection,
+    message: Extract<ClientMessage, { t: 'stage.update' }>,
+  ): void {
+    if (!this.rooms.getCurrentRoomId(connection.userId)) {
+      throw new AppError('NOT_IN_ROOM', '你还没有进入房间', 409)
+    }
+
+    const now = Date.now()
+    if (now - connection.stageUpdateWindowStartedAt >= STAGE_UPDATE_RATE_WINDOW_MS) {
+      connection.stageUpdateWindowStartedAt = now
+      connection.stageUpdateCount = 0
+    }
+    connection.stageUpdateCount += 1
+    if (connection.stageUpdateCount > STAGE_UPDATE_RATE_MAX) {
+      throw new AppError('RATE_LIMITED', '位置更新太快了，请稍后再试', 429)
+    }
+
+    const actor = this.rooms.updateStagePose(connection.userId, {
+      x: message.x,
+      y: message.y,
+      facing: message.facing,
+      moving: message.moving,
+      expressionId: message.expressionId,
+    })
+    if (!actor) {
+      throw new AppError('NOT_IN_ROOM', '你还没有进入房间', 409)
+    }
+  }
+
+  private sendStageAction(connection: Connection, motionId: string): void {
+    const roomId = this.rooms.getCurrentRoomId(connection.userId)
+    if (!roomId) {
+      throw new AppError('NOT_IN_ROOM', '你还没有进入房间', 409)
+    }
+
+    const now = Date.now()
+    if (now - connection.stageActionWindowStartedAt >= STAGE_ACTION_RATE_WINDOW_MS) {
+      connection.stageActionWindowStartedAt = now
+      connection.stageActionCount = 0
+    }
+    connection.stageActionCount += 1
+    if (connection.stageActionCount > STAGE_ACTION_RATE_MAX) {
+      throw new AppError('RATE_LIMITED', '动作发送太快了，请稍后再试', 429)
+    }
+
+    const encoded = encode({
+      v: WS_PROTOCOL_VERSION,
+      t: 'stage.action',
+      roomId,
+      userId: connection.userId,
+      motionId,
+    })
+    for (const member of this.rooms.getMembers(roomId)) {
+      const memberConnection = this.connections.get(member.id)
+      if (memberConnection) {
+        this.sendEncoded(memberConnection, encoded)
+      }
+    }
+  }
+
+  private broadcastRoomStates(): void {
+    const connectionsByRoom = new Map<string, Connection[]>()
+    for (const connection of this.connections.values()) {
+      const roomId = this.rooms.getCurrentRoomId(connection.userId)
+      if (!roomId) {
+        continue
+      }
+      const group = connectionsByRoom.get(roomId)
+      if (group) {
+        group.push(connection)
+      } else {
+        connectionsByRoom.set(roomId, [connection])
+      }
+    }
+
+    for (const [roomId, connections] of connectionsByRoom) {
+      const encoded = encode({
+        v: WS_PROTOCOL_VERSION,
+        t: 'room.state',
+        roomId,
+        actors: this.rooms.getStageActors(roomId),
+      })
+      for (const connection of connections) {
+        this.sendEncoded(connection, encoded)
+      }
+    }
   }
 
   private async sendChat(connection: Connection, text: string): Promise<void> {

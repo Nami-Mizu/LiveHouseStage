@@ -114,6 +114,8 @@ curl http://127.0.0.1:8787/api/health
 | `lobby.join` | `option: 'bedroom-friend', friendId` | 进入好友当前所在卧室；需好友关系、好友在线/可见、允许加入且房间未满 |
 | `room.leave` | 无 | 离开当前房间 |
 | `chat.send` | `text` | 在当前房间发送文字消息；未加入房间时失败；有基础频率限制（2 秒内最多 10 条） |
+| `stage.update` | `x`、`y`、`facing`、`moving`、`expressionId` | 20Hz 舞台姿态；坐标必须在 x 0.14–0.8、y 0.68–0.92，`facing` 为 1/-1，`expressionId` 长度最多 32；每秒最多 45 次 |
+| `stage.action` | `motionId` | 在房间内广播动作；`motionId` 长度最多 32；每 2 秒最多 10 次；服务端不校验动作 ID 是否存在于客户端素材 |
 
 服务端事件：
 
@@ -123,6 +125,8 @@ curl http://127.0.0.1:8787/api/health
 | `room.joined` | `room`、`members` | 加入成功；同时把成员变化广播给房间内其他连接 |
 | `room.members` | `roomId`、`members` | 房间成员变化 |
 | `room.left` | `roomId` | 离开房间或连接断开 |
+| `room.state` | `roomId`、`actors`（`id`、`x`、`y`、`facing`、`moving`、`expressionId`） | 进入房间后立即发送一次，之后每 50ms 广播房间内全部演员状态；客户端忽略自己的演员条目 |
+| `stage.action` | `roomId`、`userId`、`motionId` | 房间动作广播（包含发送者）；客户端只对 Live2D 远端角色和已知动作 ID 应用 |
 | `chat.message` | `message`（含 `id`、`roomId`、`userId`、`nickname`、`text`、`sentAt`） | 房间文字消息 |
 | `error` | `code`、`message` | 操作失败；不关闭连接（鉴权失败除外） |
 
@@ -130,7 +134,7 @@ curl http://127.0.0.1:8787/api/health
 
 - 同一账号只保留一条 WebSocket；新连接会以 close code 4001（replaced）替换旧连接，旧连接先退出房间。
 - 登出会以 close code 4002 断开连接。
-- 连接断开即退出当前房间；重连后需要重新执行 `lobby.join`。没有断线座位宽限期、位置/表情 20 Hz 同步或语音信令；语音凭证改由 HTTP `POST /api/voice/token` 签发，LiveKit 媒体连接不经过本服务端 WebSocket。
+- 连接断开即退出当前房间；重连后需要重新执行 `lobby.join`，不恢复上一连接的位置/表情。进入房间后会立即收到一次 `room.state`，之后每 50ms 广播当前房间的演员状态；客户端以 20Hz 发送 `stage.update`，动作通过 `stage.action` 广播。没有断线座位宽限期、`seq`、速度校验、重连快照恢复或语音信令；语音凭证改由 HTTP `POST /api/voice/token` 签发，LiveKit 媒体连接不经过本服务端 WebSocket。
 - 已在房间内再次 `lobby.join` 会返回 `ALREADY_IN_ROOM`；换房请先 `room.leave`。
 
 ## 房间与服务
@@ -147,6 +151,6 @@ pnpm --filter @lhs/server typecheck
 pnpm --filter @lhs/server test
 ```
 
-当前 36 项测试：认证 5 项、好友 3 项、房间 5 项、昵称 2 项、语音 3 项、背景 4 项、PostgreSQL 存储 4 项、限流器 2 项、账号安全 8 项。覆盖注册/登录/登出、Cookie 与 WS 鉴权、设置、好友申请/应答/删除/拉黑、隐身与允许加入、无空卧室路径、房间匹配与容量、聊天和错误码、昵称修改冷却与冲突、语音状态/token/未配置/未进房错误、背景密钥校验与解密路由、迁移与 PGlite 持久化、一次性验证/重置令牌、邮件链接 HTML 页面、注册/登录/好友码/好友请求限流以及生产配置校验。PostgreSQL 集成测试使用 PGlite，真实 PostgreSQL/Redis 部署冒烟、并发与压测尚未完成；Web 端接口接入、本地 LiveKit 双客户端语音与加密背景页面已通过手工浏览器回归验证。
+当前 38 项测试：认证 5 项、好友 3 项、房间 5 项、阶段同步 2 项、昵称 2 项、语音 3 项、背景 4 项、PostgreSQL 存储 4 项、限流器 2 项、账号安全 8 项。覆盖注册/登录/登出、Cookie 与 WS 鉴权、设置、好友申请/应答/删除/拉黑、隐身与允许加入、无空卧室路径、房间匹配与容量、聊天和错误码、20Hz 舞台姿态/动作同步与边界校验、昵称修改冷却与冲突、语音状态/token/未配置/未进房错误、背景密钥校验与解密路由、迁移与 PGlite 持久化、一次性验证/重置令牌、邮件链接 HTML 页面、注册/登录/好友码/好友请求限流以及生产配置校验。PostgreSQL 集成测试使用 PGlite，真实 PostgreSQL/Redis 部署冒烟、并发与压测尚未完成；Web 端接口接入、本地 LiveKit 双客户端语音、空间音频、20Hz 舞台同步与加密背景页面已通过手工浏览器回归验证。
 
-尚未实现：CORS、CSRF 防护、背景密钥托管与轮换、真实 PostgreSQL/Redis 部署冒烟与多节点测试、LiveKit SFU 生产部署与压测、20 Hz 房间状态同步、举报/审核、社区服账号开关。Web 客户端已接入，根目录 [README](../../README.md) 记录了当前功能与边界。多人规则与后续设计见 [docs/MULTIPLAYER.md](../../docs/MULTIPLAYER.md)，当前接口契约以 [`packages/protocol`](../../packages/protocol/src/index.ts) 为准。部署脚本与模板见 [deploy/README.md](../../deploy/README.md)（Docker 全栈尚未实机验证）。
+尚未实现：CORS、CSRF 防护、背景密钥托管与轮换、真实 PostgreSQL/Redis 部署冒烟与多节点测试、LiveKit SFU 生产部署与压测、`seq`/速度校验/断线快照恢复、举报/审核、社区服账号开关。Web 客户端已接入，根目录 [README](../../README.md) 记录了当前功能与边界。多人规则与后续设计见 [docs/MULTIPLAYER.md](../../docs/MULTIPLAYER.md)，当前接口契约以 [`packages/protocol`](../../packages/protocol/src/index.ts) 为准。部署脚本与模板见 [deploy/README.md](../../deploy/README.md)（Docker 全栈尚未实机验证）。

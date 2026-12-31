@@ -129,6 +129,21 @@ export class TestClient {
     this.socket.send(encode(value))
   }
 
+  countQueued(type: ServerMessage['t']): number {
+    return this.queue.filter((message) => message.t === type).length
+  }
+
+  drainQueued(type: ServerMessage['t']): number {
+    let removed = 0
+    for (let index = this.queue.length - 1; index >= 0; index -= 1) {
+      if (this.queue[index]?.t === type) {
+        this.queue.splice(index, 1)
+        removed += 1
+      }
+    }
+    return removed
+  }
+
   close(): Promise<void> {
     if (this.closed || this.socket.readyState === WebSocket.CLOSED) {
       this.closed = true

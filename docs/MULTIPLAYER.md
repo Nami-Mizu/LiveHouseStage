@@ -1,10 +1,10 @@
 # 多人模式：房间、账号与好友（设计与首版实现）
 
-状态：2026-12-31 房间规则与账号/好友范围已确认。首版服务端已实现账号/session、邮箱验证/密码找回、PostgreSQL 持久化（开发可回退内存）、Redis 限流、好友/presence（在线状态仍为内存）、房间池与匹配、WebSocket 加入/聊天、昵称 24 小时限改、LiveKit 语音 token，以及加密背景的登录后解密下发（见 [apps/server/README.md](../apps/server/README.md)）；Web 客户端已接入，本地 LiveKit SFU 双客户端语音回归已通过。当前已加密入库 4 张客厅 + 5 张卧室背景（共 9 张）；真实多节点、20 Hz 同步与 LiveKit SFU 生产部署仍待实现；生产部署脚本/模板已提供但尚未实机验证。
+状态：2026-12-31 房间规则与账号/好友范围已确认。首版服务端已实现账号/session、邮箱验证/密码找回、PostgreSQL 持久化（开发可回退内存）、Redis 限流、好友/presence（在线状态仍为内存）、房间池与匹配、WebSocket 加入/聊天、昵称 24 小时限改、LiveKit 语音 token，以及加密背景的登录后解密下发（见 [apps/server/README.md](../apps/server/README.md)）；Web 客户端已接入，本地 LiveKit SFU 双客户端语音与空间音频回归已通过。当前已加密入库 4 张客厅 + 5 张卧室背景（共 9 张）；20 Hz 舞台位置/动作/表情同步已实现并通过双客户端本地回归；真实多节点、LiveKit SFU 生产部署、`seq`/速度校验/断线恢复仍待实现；生产部署脚本/模板已提供但尚未实机验证。
 范围：官服多房间、官服账号与好友。社区服可启用同一套本地模块，也可关闭。
 相关：[ARCHITECTURE.md](ARCHITECTURE.md) · [TODO.md](TODO.md) · [PRIVACY_POLICY.md](legal/PRIVACY_POLICY.md)
 
-> 首版实现状态（2026-12-31）：代码位于 `apps/server/`、`apps/web/`，共享协议位于 `packages/protocol/`；接口、事件与环境变量以 [apps/server/README.md](../apps/server/README.md) 为准。房间 ID 使用 `living-01` / `bedroom-001`，显示名称为“客厅 1” / “卧室 1”；场景键按协议列表（客厅 4 种、卧室 5 种）随房间编号循环分配。已实现邮箱验证/密码找回（一次性令牌、SMTP/日志邮件、服务端 HTML 页面）、好友码查询与好友请求限流、PostgreSQL（PGlite 测试）与 Redis（内存回退）；CSRF 防护、在线状态 Redis 化、真实多节点与 20 Hz 状态同步尚未实现；LiveKit token、Web 客户端与加密背景解密已实现，本地 SFU 双客户端语音回归已通过，生产部署与多客户端压测待做。
+> 首版实现状态（2026-12-31）：代码位于 `apps/server/`、`apps/web/`，共享协议位于 `packages/protocol/`；接口、事件与环境变量以 [apps/server/README.md](../apps/server/README.md) 为准。房间 ID 使用 `living-01` / `bedroom-001`，显示名称为“客厅 1” / “卧室 1”；场景键按协议列表（客厅 4 种、卧室 5 种）随房间编号循环分配。已实现邮箱验证/密码找回（一次性令牌、SMTP/日志邮件、服务端 HTML 页面）、好友码查询与好友请求限流、PostgreSQL（PGlite 测试）与 Redis（内存回退）；CSRF 防护、在线状态 Redis 化与真实多节点尚未实现；LiveKit token、Web 客户端、加密背景解密、20 Hz 舞台同步与空间音频相关逻辑已实现，本地 SFU 双客户端语音与舞台回归已通过，生产部署与多客户端压测待做。
 
 ## 1. 已确认规则
 

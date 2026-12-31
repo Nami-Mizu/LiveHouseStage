@@ -27,6 +27,13 @@ export const VOICE_TOKEN_TTL_SECONDS = 2 * 60 * 60
 export const EMAIL_VERIFICATION_TTL_HOURS = 24
 export const PASSWORD_RESET_TTL_HOURS = 1
 
+export const STAGE_SYNC_HZ = 20
+export const STAGE_SYNC_INTERVAL_MS = 1000 / STAGE_SYNC_HZ
+export const STAGE_INITIAL_POSITION = { x: 0.5, y: 0.87 } as const
+export const STAGE_WALK_BOUNDS = { xMin: 0.14, xMax: 0.8, yMin: 0.68, yMax: 0.92 } as const
+export const STAGE_DEFAULT_EXPRESSION_ID = 'default'
+export const STAGE_ID_MAX_LENGTH = 32
+
 export const LIVING_SCENE_KEYS = [
   'livingroom-day',
   'livingroom-night',
@@ -158,6 +165,35 @@ export interface RoomLeftEvent {
   roomId: string
 }
 
+export type StageFacing = 1 | -1
+
+export interface StagePose {
+  x: number
+  y: number
+  facing: StageFacing
+  moving: boolean
+  expressionId: string
+}
+
+export interface StageActor extends StagePose {
+  id: string
+}
+
+export interface RoomStateEvent {
+  v: typeof WS_PROTOCOL_VERSION
+  t: 'room.state'
+  roomId: string
+  actors: StageActor[]
+}
+
+export interface StageActionEvent {
+  v: typeof WS_PROTOCOL_VERSION
+  t: 'stage.action'
+  roomId: string
+  userId: string
+  motionId: string
+}
+
 export interface ChatMessageEvent {
   v: typeof WS_PROTOCOL_VERSION
   t: 'chat.message'
@@ -176,6 +212,8 @@ export type ServerMessage =
   | RoomJoinedEvent
   | RoomMembersEvent
   | RoomLeftEvent
+  | RoomStateEvent
+  | StageActionEvent
   | ChatMessageEvent
   | ErrorEvent
 
@@ -265,6 +303,8 @@ const joinBase = {
   t: z.literal('lobby.join'),
 }
 
+const stageNameSchema = z.string().trim().min(1, '状态无效').max(STAGE_ID_MAX_LENGTH, '状态无效')
+
 export const clientMessageSchema = z.union([
   z.object({ ...joinBase, option: z.literal('living-auto') }),
   z.object({
@@ -283,6 +323,20 @@ export const clientMessageSchema = z.union([
     v: z.literal(WS_PROTOCOL_VERSION),
     t: z.literal('chat.send'),
     text: z.string().trim().min(1, '消息不能为空').max(CHAT_MAX_LENGTH, '消息过长'),
+  }),
+  z.object({
+    v: z.literal(WS_PROTOCOL_VERSION),
+    t: z.literal('stage.update'),
+    x: z.number().min(STAGE_WALK_BOUNDS.xMin).max(STAGE_WALK_BOUNDS.xMax),
+    y: z.number().min(STAGE_WALK_BOUNDS.yMin).max(STAGE_WALK_BOUNDS.yMax),
+    facing: z.union([z.literal(1), z.literal(-1)]),
+    moving: z.boolean(),
+    expressionId: stageNameSchema,
+  }),
+  z.object({
+    v: z.literal(WS_PROTOCOL_VERSION),
+    t: z.literal('stage.action'),
+    motionId: stageNameSchema,
   }),
 ])
 
