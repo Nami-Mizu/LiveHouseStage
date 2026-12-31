@@ -1,6 +1,6 @@
 # 架构设计（草案）
 
-版本：v0.1（2026-12-30）
+版本：v0.2（2026-12-31；加入模型副本签发、水印与法务方向）
 适用范围：P2 MVP；所有结论需经 P1 spike 验证后更新。
 
 ## 1. 系统总览
@@ -17,7 +17,7 @@
         ┌─────────────── 中转服务（Node，不渲染） ───────────────┐   ┌──── LiveKit SFU ────┐
         │ Fastify HTTP API  |  WebSocket 房间网关                │   │ 只转发语音媒体       │
         │ 实例管理 / 校验 / 聊天 / LiveKit token                 │──▶│ 内置 TURN            │
-        │ PostgreSQL   Redis   本地资产（Nginx 静态）             │   └─────────────────────┘
+        │ PostgreSQL   Redis   资源存储（初期本地 / 后续对象存储）   │   └─────────────────────┘
         └────────────────────────────────────────────────────────┘
 ```
 
@@ -69,11 +69,11 @@ Live2D 合成流程：
 
 ### 3.1 模块
 
-- **api**：注册/登录/登出、用户资料、化身与世界元数据、房间目录、气泡主题、举报/屏蔽、LiveKit token、上传签名。
+- **api**：注册/登录/登出、用户资料、化身与世界元数据、房间目录、气泡主题、举报/屏蔽、LiveKit token、上传签名、资源包签发（`copyId` 与签名 manifest）。
 - **gateway**：WebSocket 握手鉴权、加入/离开房间、20Hz tick、消息校验、广播、限流、重连恢复。
 - **instances**：房间实例生命周期；初期进程内管理，后续用 Redis 注册表做跨节点分配。
 - **media**：LiveKit 房间命名、token 签发、语音区映射。
-- **storage**：PostgreSQL 元数据；Redis presence/限流；上传包落盘 + Nginx 提供访问。
+- **storage**：PostgreSQL 元数据；Redis presence/限流；资源包经对象存储 + CDN + 短时签名 URL 分发（初期可本地磁盘/Nginx）；资源传输不经 SFU/LiveKit；模型副本签发与日志见 [WATERMARKING.md](WATERMARKING.md)。
 - **moderation**：文本过滤、举报队列、屏蔽/禁言、下架。
 
 ### 3.2 数据模型（示意，后续以 Drizzle schema 为准）
@@ -81,6 +81,7 @@ Live2D 合成流程：
 - `users`：账号、昵称、角色、状态。
 - `sessions`：会话与过期时间。
 - `avatars`：拥有者、模型包哈希、名称、状态（审核中/正常/下架）。
+- `avatar_copies` / `avatar_issuance_logs`：模型副本 `copyId`、用户/包/版本/房间、签名、水印层级与签发/下载事件（见 [WATERMARKING.md](WATERMARKING.md)）。
 - `worlds` / `bubble_themes`：拥有者、包哈希、可见性、版本、许可证字段。
 - `rooms`：持久化的房间配置；`instances` 为运行时实例，可放 Redis/内存。
 - `chat_messages`：房间聊天记录（保留策略可配置）。
@@ -214,9 +215,17 @@ world.zip
 - Electron 壳：最小权限、CSP、禁用 Node 集成、限制导航源。
 - 举报/屏蔽/禁言/下架流程；保留管理员审计日志。
 
+### 8.1 模型副本、签发与水印（方向已定，未实现）
+
+- 模型包按不可变版本存储，清单记录哈希、许可证和可见性；客户端不能自行访问他人的私有包。
+- 向用户签发随机 `copyId` 并保存签发/下载日志；副本附签名 manifest，签名私钥只在服务端，模型里不写入明文账号或邮箱。
+- 第一版只做“manifest 标识 + 权限 + 日志”；对受限/高价值模型再启用每用户不可见纹理水印与检测，保留原作者水印，暂不改 `.moc3` 几何/动画。详见 [WATERMARKING.md](WATERMARKING.md)。
+- 资源包通过对象存储 + CDN + 短时签名 URL 分发，不经过 SFU/LiveKit；用户协议、创作者协议、隐私政策和多人风险告知草案见 [legal/](legal/README.md)。
+- 客户端必须拿到可渲染数据，因此水印和权限只能提高门槛，不能保证绝对防提取；水印命中只能作为调查线索，不能作为唯一处罚依据。
+
 ## 9. 部署拓扑与扩展
 
-MVP 单机：Nginx → Web 静态 + API 反代；`server` 单容器；PostgreSQL、Redis、LiveKit 同机；用户资产存本地磁盘。
+MVP 单机：Nginx → Web 静态 + API 反代；`server` 单容器；PostgreSQL、Redis、LiveKit 同机；用户资产初期存本地磁盘，对外公测前迁移到对象存储 + CDN + 短时签名 URL。
 
 ### 9.1 一键自托管初始化
 
@@ -234,7 +243,7 @@ MVP 单机：Nginx → Web 静态 + API 反代；`server` 单容器；PostgreSQL
 扩展路径：
 
 1. 网关多进程/多节点，房间实例按节点分配，Redis 维护注册表。
-2. 资产迁到对象存储 + CDN；数据库独立实例。
+2. 数据库独立实例；对象存储/CDN 扩容与区域化。
 3. LiveKit 多节点/SFU 区域化。
 4. 运营监控：在线人数、房间数、CPU/内存、错误率、语音质量。
 
