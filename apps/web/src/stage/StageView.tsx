@@ -17,9 +17,16 @@ interface StageViewProps {
   speech: StageSpeech | null
   expressionId: string
   motion: StageMotion | null
+  backgroundsEnabled: boolean
 }
 
-export function StageView({ scene, speech, expressionId, motion }: StageViewProps) {
+export function StageView({
+  scene,
+  speech,
+  expressionId,
+  motion,
+  backgroundsEnabled,
+}: StageViewProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const [engine, setEngine] = useState<StageEngine | null>(null)
   const [avatarKind, setAvatarKind] = useState<StageEngine['avatarKind']>(null)
@@ -66,6 +73,12 @@ export function StageView({ scene, speech, expressionId, motion }: StageViewProp
       return
     }
 
+    if (!backgroundsEnabled) {
+      setLoading(false)
+      setNotice(null)
+      return
+    }
+
     let active = true
     setLoading(true)
     setNotice(null)
@@ -82,13 +95,13 @@ export function StageView({ scene, speech, expressionId, motion }: StageViewProp
           return
         }
         setLoading(false)
-        setNotice('背景素材未就绪。先在仓库根目录运行 pnpm assets:sync 再刷新。')
+        setNotice('背景素材暂时不可用，已回退渐变。')
       })
 
     return () => {
       active = false
     }
-  }, [engine, scene])
+  }, [engine, scene, backgroundsEnabled])
 
   useEffect(() => {
     engine?.setSpeech(speech?.text ?? null)

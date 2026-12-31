@@ -43,7 +43,7 @@ sudo ./deploy/bootstrap.sh \
 
 1. **预检**：系统（Ubuntu 22.04/24.04、Debian 12，x86_64/arm64）、root/sudo、内存与磁盘、80/443 端口占用、公网模式 DNS 解析、是否已有旧数据。
 2. **安装必要环境**：缺少时从 Docker 官方 apt 仓库安装 Docker Engine 与 Compose 插件，启动并设置开机自启；同时补齐 `curl`、`ca-certificates`、`openssl`、`jq`。已有 Docker 时只检查版本，不重装。
-3. **生成配置与密钥**：写入 `.env`、LiveKit 配置、Nginx 配置和 Compose 覆盖文件；随机生成数据库密码、会话密钥、LiveKit API key/secret 等，权限设为 `600`。
+3. **生成配置与密钥**：写入 `.env`、LiveKit 配置、Nginx 配置和 Compose 覆盖文件；随机生成数据库密码、会话密钥、LiveKit API key/secret 等，权限设为 `600`。背景解密密钥 `LHS_ASSET_KEY` 必须与仓库内 `content/backgrounds` 密文配套：由发布方在加密阶段生成并安全导入服务器，不能在安装时随机生成；轮换时需用 `pnpm backgrounds:encrypt --force` 重新加密并同时发布密文与密钥。
 4. **准备证书**：公网模式用 certbot 签发/续期；本地模式生成自签证书，并在浏览器安全提示中说明原因。
 5. **拉取镜像**：从 GHCR 拉取固定版本的 server、web 与配套镜像；第三方镜像同样锁定版本。自托管者不需要在服务器上构建前端。
 6. **启动与迁移**：`docker compose up -d`，等待健康检查通过，执行数据库迁移，创建管理员（随机密码只打印一次）并可初始化官方示例内容。

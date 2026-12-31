@@ -1,5 +1,12 @@
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { buildApp } from './app.ts'
 import { loadConfig } from './config.ts'
+
+const envFile = fileURLToPath(new URL('../../../.env', import.meta.url))
+if (existsSync(envFile)) {
+  process.loadEnvFile(envFile)
+}
 
 const config = loadConfig()
 const { app } = await buildApp({ config })
@@ -12,6 +19,7 @@ try {
       bedroomRooms: config.bedroomRooms,
       secureCookie: config.secureCookie,
       voiceEnabled: config.livekit !== null,
+      backgroundsEnabled: config.backgrounds !== null,
     },
     'LiveHouseStage server ready',
   )

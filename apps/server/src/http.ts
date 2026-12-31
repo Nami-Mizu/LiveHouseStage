@@ -18,6 +18,7 @@ import {
   revokeSession,
   verifyPassword,
 } from './auth.ts'
+import type { BackgroundAssetService } from './backgrounds.ts'
 import { AppError } from './errors.ts'
 import type { Realtime } from './realtime.ts'
 import type { MemoryStore } from './store.ts'
@@ -48,6 +49,10 @@ const blockedUserIdParamsSchema = z.object({
   userId: z.string().min(1).max(64),
 })
 
+const backgroundAssetParamsSchema = z.object({
+  filename: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}\.(png|jpg)$/, '背景素材文件名不正确'),
+})
+
 function getErrorStatusCode(error: unknown): number | null {
   if (
     typeof error === 'object' &&
@@ -64,11 +69,12 @@ export interface HttpRouteDeps {
   store: MemoryStore
   realtime: Realtime
   voice: VoiceService
+  backgrounds: BackgroundAssetService | null
   secureCookie: boolean
 }
 
 export function registerHttpRoutes(app: FastifyInstance, deps: HttpRouteDeps): void {
-  const { store, realtime, voice, secureCookie } = deps
+  const { store, realtime, voice, backgrounds, secureCookie } = deps
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof AppError) {
@@ -131,6 +137,17 @@ export function registerHttpRoutes(app: FastifyInstance, deps: HttpRouteDeps): v
   app.get('/api/auth/session', async (request, reply) => {
     const user = resolveRequestUser(request, store)
     return reply.send({ user: user ? store.toSelfUser(user) : null })
+  })
+
+  app.get('/api/backgrounds/:filename', async (request, reply) => {
+    requireRequestUser(request, store)
+    if (!backgrounds) {
+      throw new AppError('BACKGROUNDS_UNAVAILABLE', '背景素材尚未配置', 503)
+    }
+    const input = parseInput(backgroundAssetParamsSchema, request.params)
+    const sceneId = input.filename.replace(/\.(png|jpg)$/, '')
+    const asset = await backgrounds.read(sceneId)
+    return reply.header('Cache-Control', 'private, max-age=3600').type(asset.mime).send(asset.bytes)
   })
 
   app.get('/api/lobby', async (request, reply) => {

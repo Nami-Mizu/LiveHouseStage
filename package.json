@@ -18,7 +18,8 @@
     "typecheck": "pnpm --filter @lhs/protocol typecheck && pnpm --filter @lhs/server typecheck && pnpm --filter @lhs/web typecheck",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
-    "assets:sync": "node scripts/sync-assets.mjs"
+    "assets:sync": "node scripts/sync-assets.mjs",
+    "backgrounds:encrypt": "node scripts/encrypt-backgrounds.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",

@@ -1,3 +1,5 @@
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import {
   DEFAULT_BEDROOM_ROOM_COUNT,
   DEFAULT_LIVING_ROOM_COUNT,
@@ -11,6 +13,11 @@ export interface LiveKitConfig {
   apiSecret: string
 }
 
+export interface BackgroundConfig {
+  key: Buffer
+  directory: string
+}
+
 export interface ServerConfig {
   host: string
   port: number
@@ -18,6 +25,7 @@ export interface ServerConfig {
   bedroomRooms: number
   secureCookie: boolean
   livekit: LiveKitConfig | null
+  backgrounds: BackgroundConfig | null
 }
 
 function readInteger(
@@ -71,6 +79,26 @@ function readLiveKitConfig(env: NodeJS.ProcessEnv): LiveKitConfig | null {
   return { url, apiKey, apiSecret }
 }
 
+function readBackgroundConfig(env: NodeJS.ProcessEnv): BackgroundConfig | null {
+  const encodedKey = (env.LHS_ASSET_KEY ?? '').trim()
+  if (encodedKey === '') {
+    return null
+  }
+
+  const key = Buffer.from(encodedKey, 'base64')
+  if (key.length !== 32 || key.toString('base64') !== encodedKey) {
+    throw new Error('LHS_ASSET_KEY 必须是 32 字节密钥的标准 base64 编码')
+  }
+
+  const overrideDirectory = (env.LHS_BACKGROUND_DIR ?? '').trim()
+  const directory =
+    overrideDirectory === ''
+      ? fileURLToPath(new URL('../../../content/backgrounds', import.meta.url))
+      : path.resolve(overrideDirectory)
+
+  return { key, directory }
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   return {
     host: (env.LHS_HOST ?? '').trim() || '0.0.0.0',
@@ -93,5 +121,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     ),
     secureCookie: readBoolean(env.LHS_SECURE_COOKIE, env.NODE_ENV === 'production'),
     livekit: readLiveKitConfig(env),
+    backgrounds: readBackgroundConfig(env),
   }
 }

@@ -586,7 +586,14 @@ export default function App() {
 
   return (
     <main className="app" data-room-scene={scene.id}>
-      <StageView scene={scene} speech={speech} expressionId={expressionId} motion={motion} />
+      <StageView
+        key={session ? 'stage-signed-in' : 'stage-signed-out'}
+        backgroundsEnabled={Boolean(session)}
+        scene={scene}
+        speech={speech}
+        expressionId={expressionId}
+        motion={motion}
+      />
       <div className="stage-vignette" aria-hidden="true" />
 
       {session === undefined ? (

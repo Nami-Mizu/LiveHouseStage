@@ -1,6 +1,6 @@
 # 技术栈与开发环境
 
-状态：已定（2026-12-31 更新：Web 客户端接入、昵称限改、LiveKit 语音与本地通知）
+状态：已定（2026-12-31 更新：Web 客户端接入、昵称限改、LiveKit 语音、本地通知与加密背景）
 开发机：Windows；官服：公网 Ubuntu 24.04 LTS；桌面端：Windows / Linux，macOS 暂不做。
 本机已具备：Node.js v26.13.0、pnpm 12.23.0、Git 2.56.1。
 
@@ -26,11 +26,11 @@
 | 面部追踪 | MediaPipe Face Landmarker（WASM）或等价本地方案 | 仅本地计算，只发送归一化参数 |
 | 语音 | LiveKit（自托管 SFU）+ `livekit-client` 2.26.3 + `livekit-server-sdk` 2.21.0 | 服务端只签发 token；Web 已支持自动开麦、静音与同房间成员音量（0–200%，本机） |
 | 实时通道 | 原生 WebSocket + `@msgpack/msgpack` + zod | 不引入 Socket.IO |
-| HTTP API | Fastify + `@fastify/cookie` + `@fastify/websocket` + zod | 首版已实现账号、好友、房间大厅、WS、昵称与 LiveKit token；举报与持久化待接 |
+| HTTP API | Fastify + `@fastify/cookie` + `@fastify/websocket` + zod | 首版已实现账号、好友、房间大厅、WS、昵称、LiveKit token 与加密背景解密；举报与持久化待接 |
 | 数据库 | PostgreSQL 16+ + Drizzle ORM | 账号、化身、世界、聊天记录；首版服务端暂用进程内存储 |
 | 缓存/在线状态 | Redis 7+ | presence、限流、实例注册表；首版暂用内存 presence |
 | 桌面壳 | Electron + electron-builder | Windows NSIS；Linux AppImage / deb |
-| 测试 | Node test runner + tsx（服务端）；Vitest、Playwright（Web，后续） | 当前服务端 18 项测试；Web 已做人工浏览器回归 |
+| 测试 | Node test runner + tsx（服务端）；Vitest、Playwright（Web，后续） | 当前服务端 22 项测试；Web 已做人工浏览器回归 |
 | 代码规范 | Biome | lint + format |
 | 官服 | Ubuntu 24.04 LTS + Docker Compose + Nginx + certbot | LiveKit 为独立容器 |
 
@@ -52,7 +52,7 @@
 ### D3 服务端用 Node
 
 - **理由**：与客户端共享 TypeScript 协议与数据模型；MVP 规模（官方客厅 12 人 / 卧室 6 人，按需实例化，实际以压测为准）预计对 Node 没有明显压力；配置上限 50 客厅 / 200 卧室满员约 1800 人需另做多节点与容量测试。
-- **首版实现（2026-12-31）**：Fastify + WebSocket 服务端已落地（`apps/server`，共享协议在 `packages/protocol`），目前用进程内存储，18 项自动化测试通过；LiveKit token 与 Web 客户端已实现，本地 SFU 双客户端语音回归已通过；生产 LiveKit 部署、PostgreSQL/Redis 与 20Hz 状态同步待接入。
+- **首版实现（2026-12-31）**：Fastify + WebSocket 服务端已落地（`apps/server`，共享协议在 `packages/protocol`），目前用进程内存储，22 项自动化测试通过；LiveKit token、加密背景解密与 Web 客户端已实现，本地 SFU 双客户端语音回归已通过；生产 LiveKit 部署、PostgreSQL/Redis 与 20Hz 状态同步待接入。
 - **备选**：流量上来后把状态转发热路径换成 uWebSockets.js，或拆成 Go/Rust 服务，协议不变。
 
 ### D4 状态同步
@@ -96,6 +96,11 @@
 - 密钥只落服务器本地（600 权限）；PostgreSQL/Redis 不暴露公网；默认只开放必要端口。
 - 详细流程、参数与交付物见 [DEPLOYMENT.md](DEPLOYMENT.md)。
 
+### D10 背景加密与下发
+
+- 原始授权背景不入库；`pnpm backgrounds:encrypt` 从本地 `../asset` 读取并用 AES-256-GCM 输出 `content/backgrounds/*.enc` 与 `manifest.json`，场景 ID 作为 AAD；服务端只保存 `LHS_ASSET_KEY`。
+- 官服在登录会话校验后通过 `GET /api/backgrounds/:filename` 解密下发；未配置密钥或密文不可用时客户端回退渐变。仓库只提交密文，密钥与原始图片不入库。当前已加密 4 张客厅 + 5 张卧室，另有 4 张已授权卧室背景待补齐。
+
 ## 4. 开发环境
 
 ### 4.1 Windows 本机（当前）
@@ -104,7 +109,7 @@
 - 编辑器 VS Code，推荐 Biome 扩展；浏览器用 Chrome / Edge（WebGL2、WebRTC 完整）。
 - 本地依赖：Docker Desktop 可选，用于本地起 PostgreSQL / Redis / LiveKit；也可以直接连测试 Ubuntu。
 - 麦克风/摄像头需要安全上下文：`http://localhost` 可直接开发；局域网调试需 HTTPS。
-- 环境变量统一走 `.env.local`，不入库；提供 `.env.example`。首版服务端目前直接读取进程环境变量（`LHS_*`），尚未自动加载 `.env.local`。
+- 环境变量统一走仓库根目录 `.env`（已 gitignore），可参考 `.env.example`；服务端入口与背景加密脚本会自动加载该文件，已有进程环境变量优先。`LHS_*`、`LIVEKIT_*` 和 `LHS_ASSET_KEY` 都通过环境变量或 `.env` 配置。
 
 ### 4.2 官服与自托管（Ubuntu）
 
@@ -119,7 +124,7 @@
 - TypeScript strict；所有网络输入用 zod 校验。
 - 业务逻辑不跨端复制：协议/世界格式以 `packages/*` 为唯一来源。
 - 协议与世界格式的版本号进入消息信封/清单文件，破坏性变更必须升版本。
-- 不提交构建产物、未获授权的购买素材或密钥；公开 Live2D 模型源文件必须带许可证与署名，运行时生成副本通过脚本/构建产生并入 gitignore。示例素材需注明许可证来源。
+- 不提交构建产物、密钥或未经许可的原始素材；已获授权加密入库的背景只提交密文与清单，原始图片和 `LHS_ASSET_KEY` 不入库。公开 Live2D 模型源文件必须带许可证与署名，运行时生成副本通过脚本/构建产生并入 gitignore。示例素材需注明许可证来源。
 
 ## 5. 暂缓 / 备选
 

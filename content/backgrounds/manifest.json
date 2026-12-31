@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "algorithm": "aes-256-gcm",
+  "keyFingerprint": "b6d0d192561c7b019206732c44a4f6ac946315f17ca3572a16d1700a35fa5af6",
+  "assets": {
+    "livingroom-day": {
+      "file": "livingroom-day.png.enc",
+      "mime": "image/png",
+      "sourceSha256": "c0c6d1672a020b0c4c21ffb9665d8bfd89a122a3f94eb9e50ad130c248d400ec",
+      "plainBytes": 16188185
+    },
+    "livingroom-midnight": {
+      "file": "livingroom-midnight.png.enc",
+      "mime": "image/png",
+      "sourceSha256": "9bf27a9f2a55e98cd09c3b06bfbd44675802b3ae8a95bf95a03c86ad20fd1542",
+      "plainBytes": 14862518
+    },
+    "livingroom-midnight-light": {
+      "file": "livingroom-midnight-light.png.enc",
+      "mime": "image/png",
+      "sourceSha256": "818bc08a9981a4eaf475f45eaa0dac54ee05ac8d84438f2ba3eac5e3d1108a8d",
+      "plainBytes": 16725395
+    },
+    "livingroom-night": {
+      "file": "livingroom-night.png.enc",
+      "mime": "image/png",
+      "sourceSha256": "8c06691e6e4392fa6f4b88f925320d9409cef27eb63d9b0872f5aef34cc5498c",
+      "plainBytes": 16403897
+    },
+    "modern-day": {
+      "file": "modern-day.jpg.enc",
+      "mime": "image/jpeg",
+      "sourceSha256": "44139bfc97629f7440bbcca437ac7432231638981c85dcbaf3cdb853d861091e",
+      "plainBytes": 6397958
+    },
+    "modern-dusk": {
+      "file": "modern-dusk.jpg.enc",
+      "mime": "image/jpeg",
+      "sourceSha256": "d46492b5f01157cb33a608b97954085d898a464757b3fb3a047167bb17958f2c",
+      "plainBytes": 5760302
+    },
+    "modern-midnight": {
+      "file": "modern-midnight.jpg.enc",
+      "mime": "image/jpeg",
+      "sourceSha256": "1acb39745bece7733955a7ae2e35760d25f437b5bd47b0614ad4d32edda04bb9",
+      "plainBytes": 4285246
+    },
+    "modern-midnight-ceiling": {
+      "file": "modern-midnight-ceiling.jpg.enc",
+      "mime": "image/jpeg",
+      "sourceSha256": "f63538c942c2f20c3367d68cb44c50d3c6348891b9ab2fab29030ac813027052",
+      "plainBytes": 6601652
+    },
+    "modern-midnight-lamp": {
+      "file": "modern-midnight-lamp.jpg.enc",
+      "mime": "image/jpeg",
+      "sourceSha256": "308fc320f2e18d0db2a96af6ab9ee54b56973954f9bc187e511ee35bfc936a70",
+      "plainBytes": 5493770
+    }
+  }
+}

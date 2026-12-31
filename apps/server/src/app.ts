@@ -1,6 +1,7 @@
 import fastifyCookie from '@fastify/cookie'
 import fastifyWebsocket from '@fastify/websocket'
 import Fastify, { type FastifyInstance } from 'fastify'
+import { BackgroundAssetService } from './backgrounds.ts'
 import type { ServerConfig } from './config.ts'
 import { registerHttpRoutes } from './http.ts'
 import { Realtime } from './realtime.ts'
@@ -19,6 +20,7 @@ export interface BuiltApp {
   rooms: RoomPool
   realtime: Realtime
   voice: VoiceService
+  backgrounds: BackgroundAssetService | null
 }
 
 export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
@@ -41,11 +43,13 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     error: (error, message) => app.log.error({ err: error }, message),
   })
   const voice = new VoiceService(config.livekit)
+  const backgrounds = config.backgrounds ? new BackgroundAssetService(config.backgrounds) : null
 
   registerHttpRoutes(app, {
     store,
     realtime,
     voice,
+    backgrounds,
     secureCookie: config.secureCookie,
   })
 
@@ -53,5 +57,5 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     realtime.closeAll()
   })
 
-  return { app, store, rooms, realtime, voice }
+  return { app, store, rooms, realtime, voice, backgrounds }
 }

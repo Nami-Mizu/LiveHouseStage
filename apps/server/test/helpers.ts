@@ -3,12 +3,13 @@ import type { ClientMessage, LobbyView, SelfUser, ServerMessage } from '@lhs/pro
 import { decode, encode } from '@msgpack/msgpack'
 import { type RawData, WebSocket } from 'ws'
 import { buildApp } from '../src/app.ts'
-import type { LiveKitConfig, ServerConfig } from '../src/config.ts'
+import type { BackgroundConfig, LiveKitConfig, ServerConfig } from '../src/config.ts'
 
 export interface TestServerOptions {
   livingRooms?: number
   bedroomRooms?: number
   livekit?: LiveKitConfig | null
+  backgrounds?: BackgroundConfig | null
 }
 
 export interface TestUser {
@@ -262,6 +263,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     bedroomRooms: options.bedroomRooms ?? 3,
     secureCookie: false,
     livekit: options.livekit ?? null,
+    backgrounds: options.backgrounds ?? null,
   }
   const { app } = await buildApp({ config, logger: false })
   await app.listen({ host: '127.0.0.1', port: 0 })

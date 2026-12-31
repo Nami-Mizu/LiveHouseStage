@@ -11,7 +11,7 @@ export interface SceneDefinition {
   roomName: string
   label: string
   kind: SceneKind
-  /** Path under apps/web/public. */
+  /** Authenticated endpoint that decrypts the committed background on the server. */
   src: string
   /** Shown behind the canvas while media is loading (and when the local asset is missing). */
   fallback: string
@@ -35,7 +35,7 @@ export const DEFAULT_SCENE: SceneDefinition = {
   roomName: bedroomName,
   label: '黄昏',
   kind: 'image',
-  src: '/media/modern-dusk.jpg',
+  src: '/api/backgrounds/modern-dusk.jpg',
   fallback: 'radial-gradient(120% 90% at 62% 45%, #ffd6a0 0%, #d486b0 40%, #523d82 100%)',
   accent: '#ffc68d',
 }
@@ -52,7 +52,7 @@ export const SCENE_ROOMS: SceneRoom[] = [
         roomName: livingName,
         label: '白昼',
         kind: 'image',
-        src: '/media/livingroom-day.png',
+        src: '/api/backgrounds/livingroom-day.png',
         fallback: 'radial-gradient(120% 90% at 64% 42%, #e8ddff 0%, #9a8fd2 42%, #4a437e 100%)',
         accent: '#b8a7ff',
       },
@@ -62,7 +62,7 @@ export const SCENE_ROOMS: SceneRoom[] = [
         roomName: livingName,
         label: '晚霞',
         kind: 'image',
-        src: '/media/livingroom-night.png',
+        src: '/api/backgrounds/livingroom-night.png',
         fallback: 'radial-gradient(120% 90% at 62% 38%, #ffe3ef 0%, #e890b8 38%, #574081 100%)',
         accent: '#ffb3c3',
       },
@@ -72,7 +72,7 @@ export const SCENE_ROOMS: SceneRoom[] = [
         roomName: livingName,
         label: '深夜暖光',
         kind: 'image',
-        src: '/media/livingroom-midnight-light.png',
+        src: '/api/backgrounds/livingroom-midnight-light.png',
         fallback: 'radial-gradient(120% 90% at 60% 44%, #f3e4c6 0%, #797392 44%, #1f1c33 100%)',
         accent: '#ffe1a8',
       },
@@ -82,7 +82,7 @@ export const SCENE_ROOMS: SceneRoom[] = [
         roomName: livingName,
         label: '深夜',
         kind: 'image',
-        src: '/media/livingroom-midnight.png',
+        src: '/api/backgrounds/livingroom-midnight.png',
         fallback: 'radial-gradient(120% 90% at 60% 42%, #3d52a2 0%, #1f2c60 50%, #090d21 100%)',
         accent: '#809dff',
       },
@@ -99,7 +99,7 @@ export const SCENE_ROOMS: SceneRoom[] = [
         roomName: bedroomName,
         label: '白昼',
         kind: 'image',
-        src: '/media/modern-day.jpg',
+        src: '/api/backgrounds/modern-day.jpg',
         fallback: 'radial-gradient(120% 90% at 68% 38%, #d9ecff 0%, #7f9be0 45%, #3f4385 100%)',
         accent: '#a9cdff',
       },
@@ -110,7 +110,7 @@ export const SCENE_ROOMS: SceneRoom[] = [
         roomName: bedroomName,
         label: '深夜',
         kind: 'image',
-        src: '/media/modern-midnight.jpg',
+        src: '/api/backgrounds/modern-midnight.jpg',
         fallback: 'radial-gradient(120% 90% at 62% 42%, #33538f 0%, #17264f 50%, #080d22 100%)',
         accent: '#7ea2ff',
       },
@@ -120,7 +120,7 @@ export const SCENE_ROOMS: SceneRoom[] = [
         roomName: bedroomName,
         label: '小夜灯',
         kind: 'image',
-        src: '/media/modern-midnight-lamp.jpg',
+        src: '/api/backgrounds/modern-midnight-lamp.jpg',
         fallback: 'radial-gradient(120% 90% at 40% 50%, #ffd79a 0%, #7d5b9e 36%, #191b45 100%)',
         accent: '#ffd18a',
       },
@@ -130,7 +130,7 @@ export const SCENE_ROOMS: SceneRoom[] = [
         roomName: bedroomName,
         label: '顶灯',
         kind: 'image',
-        src: '/media/modern-midnight-ceiling.jpg',
+        src: '/api/backgrounds/modern-midnight-ceiling.jpg',
         fallback: 'radial-gradient(120% 90% at 52% 36%, #fff2d0 0%, #9c8fd4 34%, #29285a 100%)',
         accent: '#ffe5ac',
       },
