@@ -82,7 +82,7 @@ curl http://127.0.0.1:8787/api/health
 - 原始背景不随仓库；`pnpm backgrounds:encrypt` 从 `../asset`（可用 `LHS_ASSET_DIR` 覆盖）读取当前 4 张客厅 + 5 张卧室图片，写成 `content/backgrounds/*.enc` 与 `manifest.json`（AES-256-GCM，场景 ID 作为 AAD）。脚本和服务端入口都会加载仓库根 `.env`。
 - `LHS_ASSET_KEY` 是 32 字节密钥的标准 base64；服务端启动时读取 `LHS_BACKGROUND_DIR`（默认 `content/backgrounds`）的清单，并校验密钥指纹与密文存在性。密钥、原始图片都不入库；不要把密钥写入日志或响应。
 - `GET /api/backgrounds/:filename` 走会话鉴权；文件名为 `<sceneId>.png` 或 `<sceneId>.jpg`，服务端校验清单后解密返回，响应带 `Cache-Control: private, max-age=3600`。无背景服务时返回 503，未知场景返回 404；缺少密钥或素材不可用时客户端回退渐变。
-- 当前仓库包含 4 张客厅与 5 张卧室的密文；项目方确认另有 4 张卧室背景已获授权，待文件补齐后按同一流程加密入库。轮换密钥时，用 `--force` 重新运行加密脚本并提交全部密文。
+- 当前仓库包含 4 张客厅与 5 张卧室的密文，共 9 张，均已获授权。轮换密钥时，用 `--force` 重新运行加密脚本并提交全部密文。
 
 ## WebSocket
 

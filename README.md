@@ -29,7 +29,7 @@
 
 > **默认化身**：`content/avatars/ruoyewenshui/` 随仓库公开，采用[自定义有限许可](content/avatars/ruoyewenshui/LICENSE.md)，不适用 content 的 CC-BY-NC-SA 4.0；禁止单独再分发模型文件。运行时目录由 `pnpm assets:sync` 从源文件生成到 `apps/web/public/models/`（已 gitignore）。
 >
-> **背景素材**：卧室 4K 静帧为购买素材，客厅 4 张背景插画由合作画师 考拉Koala 提供。项目方确认已获得加密后上传/分发的许可；仓库只保存 `content/backgrounds/` 下的 AES-256-GCM 密文与 `manifest.json`，原始图片和密钥不入库，按 [LICENSING.md](docs/LICENSING.md) 单独许可使用。当前已入库 4 张客厅 + 5 张卧室，另有 4 张已授权卧室背景待补齐。此前用于测试的「大肥鱼」模型也只保存在本地，不入库。
+> **背景素材**：卧室 4K 静帧为购买素材，客厅 4 张背景插画由合作画师 考拉Koala 提供。项目方确认已获得加密后上传/分发的许可；仓库只保存 `content/backgrounds/` 下的 AES-256-GCM 密文与 `manifest.json`，原始图片和密钥不入库，按 [LICENSING.md](docs/LICENSING.md) 单独许可使用。当前已入库 4 张客厅 + 5 张卧室，共 9 张。此前用于测试的「大肥鱼」模型也只保存在本地，不入库。
 
 ## 协议与防滥用（草案）
 
@@ -117,5 +117,5 @@ deploy/                     官服 Docker Compose、Nginx 等部署文件（规�
 - 其余 P1 验证：面捕、Electron 壳、气泡主题。
 - 通知目前只在本浏览器保存；若要跨设备或向其他玩家定向发送，再设计服务端通知协议。
 - 协议与技术草案定稿：补充运营者信息与保存期限，律师审阅法务文本；服务端上线前实现 `copyId` 签发记录、签名 manifest 与独立的风险告知确认。
-- 补齐已授权的另外 4 张卧室背景：文件到位后加入场景与加密映射，重新运行 `pnpm backgrounds:encrypt` 并提交密文；正式部署时把 `LHS_ASSET_KEY` 放入服务器密钥托管（不入库）。背景加密不改变著作权授权。
+- 背景素材已齐全（4 张客厅 + 5 张卧室，共 9 张，均已加密入库）；正式部署前归档授权凭证，并把 `LHS_ASSET_KEY` 放入服务器密钥托管（不入库）。背景加密不改变著作权授权。
 - 归档默认化身「若叶温水」的原始权利文件与署名约定；如需更多初始/默认化身，再按[初始/默认化身授权清单](docs/legal/INITIAL_AVATAR_RIGHTS_CHECKLIST.md)物色。

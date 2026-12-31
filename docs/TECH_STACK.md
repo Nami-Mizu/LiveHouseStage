@@ -99,7 +99,7 @@
 ### D10 背景加密与下发
 
 - 原始授权背景不入库；`pnpm backgrounds:encrypt` 从本地 `../asset` 读取并用 AES-256-GCM 输出 `content/backgrounds/*.enc` 与 `manifest.json`，场景 ID 作为 AAD；服务端只保存 `LHS_ASSET_KEY`。
-- 官服在登录会话校验后通过 `GET /api/backgrounds/:filename` 解密下发；未配置密钥或密文不可用时客户端回退渐变。仓库只提交密文，密钥与原始图片不入库。当前已加密 4 张客厅 + 5 张卧室，另有 4 张已授权卧室背景待补齐。
+- 官服在登录会话校验后通过 `GET /api/backgrounds/:filename` 解密下发；未配置密钥或密文不可用时客户端回退渐变。仓库只提交密文，密钥与原始图片不入库。当前已加密 4 张客厅 + 5 张卧室，共 9 张。
 
 ## 4. 开发环境
 
