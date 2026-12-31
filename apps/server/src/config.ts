@@ -6,6 +6,7 @@ import {
   MAX_BEDROOM_ROOM_COUNT,
   MAX_LIVING_ROOM_COUNT,
 } from '@lhs/protocol'
+import { validateSceneTimezone } from './scene-schedule.ts'
 
 export interface LiveKitConfig {
   url: string
@@ -27,6 +28,7 @@ export interface ServerConfig {
   databaseUrl: string | null
   redisUrl: string | null
   trustProxy: boolean
+  sceneTimezone: string | null
   publicWebUrl: string
   smtpUrl: string | null
   emailFrom: string
@@ -85,6 +87,11 @@ function readOptionalUrl(env: NodeJS.ProcessEnv, name: string, protocols: string
     )
   }
   return raw
+}
+
+function readSceneTimezone(env: NodeJS.ProcessEnv): string | null {
+  const raw = (env.LHS_SCENE_TIMEZONE ?? '').trim()
+  return raw === '' ? null : validateSceneTimezone(raw)
 }
 
 function readLiveKitConfig(env: NodeJS.ProcessEnv): LiveKitConfig | null {
@@ -167,6 +174,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     databaseUrl,
     redisUrl,
     trustProxy: readBoolean(env.LHS_TRUST_PROXY, false),
+    sceneTimezone: readSceneTimezone(env),
     publicWebUrl: productionPublicUrl ?? 'http://localhost:5173',
     smtpUrl,
     emailFrom: env.LHS_EMAIL_FROM?.trim() || 'LiveHouseStage <no-reply@localhost>',

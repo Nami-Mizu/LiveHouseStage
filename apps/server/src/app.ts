@@ -21,6 +21,8 @@ export interface BuildAppOptions {
   store?: Store
   rateLimiter?: RateLimiter
   emailSender?: EmailSender
+  /** Clock used to evaluate room scene periods; defaults to system time. */
+  now?: () => Date
 }
 
 export interface BuiltApp {
@@ -60,6 +62,8 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const rooms = new RoomPool({
     livingRooms: config.livingRooms,
     bedroomRooms: config.bedroomRooms,
+    sceneTimezone: config.sceneTimezone,
+    now: options.now,
   })
 
   await app.register(fastifyCookie)

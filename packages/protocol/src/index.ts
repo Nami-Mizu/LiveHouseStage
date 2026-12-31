@@ -51,6 +51,7 @@ export const BEDROOM_SCENE_KEYS = [
 export type RoomType = 'living' | 'bedroom'
 export type LivingSceneKey = (typeof LIVING_SCENE_KEYS)[number]
 export type BedroomSceneKey = (typeof BEDROOM_SCENE_KEYS)[number]
+export type RoomSceneKey = LivingSceneKey | BedroomSceneKey
 
 export interface UserSettings {
   invisible: boolean
@@ -82,7 +83,7 @@ export interface RoomRef {
 
 export interface RoomView extends RoomRef {
   capacity: number
-  sceneKey: LivingSceneKey | BedroomSceneKey
+  sceneKey: RoomSceneKey
   occupancy: number
 }
 
@@ -165,6 +166,13 @@ export interface RoomLeftEvent {
   roomId: string
 }
 
+export interface RoomSceneEvent {
+  v: typeof WS_PROTOCOL_VERSION
+  t: 'room.scene'
+  roomId: string
+  sceneKey: RoomSceneKey
+}
+
 export type StageFacing = 1 | -1
 
 export interface StagePose {
@@ -212,6 +220,7 @@ export type ServerMessage =
   | RoomJoinedEvent
   | RoomMembersEvent
   | RoomLeftEvent
+  | RoomSceneEvent
   | RoomStateEvent
   | StageActionEvent
   | ChatMessageEvent

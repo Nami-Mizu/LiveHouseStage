@@ -15,6 +15,7 @@
     "build:desktop": "pnpm --filter @lhs/desktop build",
     "package:desktop:win": "pnpm --filter @lhs/desktop package:win",
     "package:desktop:linux": "pnpm --filter @lhs/desktop package:linux",
+    "start": "node scripts/start.mjs",
     "start:server": "pnpm --filter @lhs/server start",
     "build": "pnpm --filter @lhs/web build",
     "preview": "pnpm --filter @lhs/web preview",

@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
-    "test": "node --import tsx --test test/auth.test.ts test/rooms.test.ts test/stage.test.ts test/friends.test.ts test/nickname.test.ts test/voice.test.ts test/backgrounds.test.ts test/postgres-store.test.ts test/rate-limit.test.ts test/security.test.ts",
+    "test": "node --import tsx --test test/auth.test.ts test/rooms.test.ts test/scenes.test.ts test/stage.test.ts test/friends.test.ts test/nickname.test.ts test/voice.test.ts test/backgrounds.test.ts test/postgres-store.test.ts test/rate-limit.test.ts test/security.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

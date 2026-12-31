@@ -1,6 +1,6 @@
 # 架构设计（草案）
 
-版本：v0.8（2026-12-31；补充 PostgreSQL/Redis、邮箱验证与密码找回、限流、20 Hz 舞台同步、空间音频与 38 项测试的实现状态）
+版本：v0.8（2027-01-01；补充 PostgreSQL/Redis、邮箱验证与密码找回、限流、20 Hz 舞台同步、空间音频、服务器时间场景切换与 41 项测试的实现状态）
 适用范围：P2 MVP；所有结论需经 P1 spike 验证后更新。
 
 ## 1. 系统总览
@@ -101,10 +101,10 @@ Live2D 合成流程：
 - 代码位于 `apps/server/`，共享协议类型与 zod schema 位于 `packages/protocol/`；使用 Fastify 5、`@fastify/cookie`、`@fastify/websocket`、MessagePack、Argon2id、zod、`pg`、`ioredis` 与 `nodemailer`。运行和接口说明见 [apps/server/README.md](../apps/server/README.md)。
 - 账号安全：异步 `Store` 接口，未配置数据库时本地回退 `MemoryStore`，配置后使用 `PostgresStore` 并在启动时自动执行 SQL 迁移；邮箱验证（24 小时一次性令牌，注册即发送邮件，登录不强制验证）、密码找回（1 小时一次性令牌，成功后撤销全部会话）、重发验证；`GET /api/auth/email/verify` 与 `GET /api/auth/password/reset` 返回服务端 HTML 页面。固定窗口限流在配置 `REDIS_URL` 时使用 Redis（`ioredis`），否则使用内存；生产环境强制要求 `DATABASE_URL`、`REDIS_URL`、`LHS_PUBLIC_URL`、`LHS_SMTP_URL`。
 - HTTP：`/api/health`、注册/登录/登出/当前会话、邮箱验证/重发、密码忘记/重置、`/api/backgrounds/:filename`（登录后解密背景）、`/api/lobby`、昵称修改（24 小时冷却）、设置修改、好友请求/应答/删除、拉黑列表与操作、语音状态查询与 LiveKit token 签发。错误统一为 `{ error: { code, message } }`；限流返回 429 并带 `Retry-After`。
-- WebSocket `/ws`：通过会话 Cookie 在升级前鉴权；客户端发 `lobby.join`（客厅自动/指定编号、卧室空房/好友卧室）、`room.leave`、`chat.send`、`stage.update`、`stage.action`；服务端发 `lobby.snapshot`、`room.joined`、`room.members`、`room.left`、`room.state`（20Hz 演员快照）、`stage.action`、`chat.message`、`error`。同一账号只保留一条连接；聊天上限 300 字、每 2 秒最多 10 条；舞台更新每秒最多 45 次、动作每 2 秒最多 10 次。
-- 房间池：默认 3 个客厅（12 人）+ 12 个卧室（6 人），上限 50 / 200；房间 ID 为 `living-01`、`bedroom-001` 等，场景键按协议列表（客厅 4 种、卧室 5 种）循环分配。好友卧室必须校验好友关系、可见性、允许加入和容量。
-- 配置：`LHS_HOST`、`LHS_PORT` / `PORT`、`LHS_LIVING_ROOMS`、`LHS_BEDROOM_ROOMS`、`LHS_SECURE_COOKIE`、`LHS_TRUST_PROXY`、`DATABASE_URL`、`REDIS_URL`、`LHS_PUBLIC_URL`、`LHS_SMTP_URL`、`LHS_EMAIL_FROM`、`LIVEKIT_URL`、`LIVEKIT_API_KEY`、`LIVEKIT_API_SECRET`（三项必须同时设置，URL 必须是 `ws://` 或 `wss://`）、`LHS_ASSET_KEY`、`LHS_BACKGROUND_DIR`；服务端入口会加载仓库根 `.env`，生产环境强制要求 `DATABASE_URL`、`REDIS_URL`、`LHS_PUBLIC_URL`、`LHS_SMTP_URL`。账号/会话、好友、设置与一次性令牌持久化在 PostgreSQL（开发可回退内存）；在线状态、房间占用、聊天与舞台同步状态仍为进程内，重启会丢失。20 Hz 舞台位置/动作/表情同步与空间音频已实现并通过双客户端本地回归；CORS/CSRF、真实 PostgreSQL/Redis 多节点验证与 LiveKit SFU 生产部署尚未完成；生产部署脚本/模板与 Electron 套壳已提供（桌面壳已加载 Web 客户端验证；部署与打包尚未实机验证）。Web 客户端已接入，本地 SFU 双客户端语音与舞台同步回归已通过。
-- 自动化测试：Node test runner + tsx，当前 38 项（认证 5、好友 3、房间/WS 5、阶段同步 2、昵称 2、语音 3、背景 4、PostgreSQL 4、限流器 2、账号安全 8），通过 `pnpm test` 运行；PostgreSQL 集成测试使用 PGlite，Web 端已另做人工浏览器回归。
+- WebSocket `/ws`：通过会话 Cookie 在升级前鉴权；客户端发 `lobby.join`（客厅自动/指定编号、卧室空房/好友卧室）、`room.leave`、`chat.send`、`stage.update`、`stage.action`；服务端发 `lobby.snapshot`、`room.joined`、`room.members`、`room.left`、`room.scene`、`room.state`（20Hz 演员快照）、`stage.action`、`chat.message`、`error`。同一账号只保留一条连接；聊天上限 300 字、每 2 秒最多 10 条；舞台更新每秒最多 45 次、动作每 2 秒最多 10 次。
+- 房间池：默认 3 个客厅（12 人）+ 12 个卧室（6 人），上限 50 / 200；房间 ID 为 `living-01`、`bedroom-001` 等。场景键按服务器时间（默认服务器本地时区，可用 `LHS_SCENE_TIMEZONE` 指定 IANA 时区）分为 06:00–17:00 day、17:00–23:00 night、23:00–06:00 midnight；客厅午夜在 `livingroom-midnight` / `livingroom-midnight-light` 间按房间编号轮换，卧室午夜在 `modern-midnight` / `modern-midnight-lamp` / `modern-midnight-ceiling` 间轮换；周期变化时向房内发送 `room.scene` 并刷新大厅。好友卧室必须校验好友关系、可见性、允许加入和容量。
+- 配置：`LHS_HOST`、`LHS_PORT` / `PORT`、`LHS_LIVING_ROOMS`、`LHS_BEDROOM_ROOMS`、`LHS_SCENE_TIMEZONE`、`LHS_SECURE_COOKIE`、`LHS_TRUST_PROXY`、`DATABASE_URL`、`REDIS_URL`、`LHS_PUBLIC_URL`、`LHS_SMTP_URL`、`LHS_EMAIL_FROM`、`LIVEKIT_URL`、`LIVEKIT_API_KEY`、`LIVEKIT_API_SECRET`（三项必须同时设置，URL 必须是 `ws://` 或 `wss://`）、`LHS_ASSET_KEY`、`LHS_BACKGROUND_DIR`；服务端入口会加载仓库根 `.env`，生产环境强制要求 `DATABASE_URL`、`REDIS_URL`、`LHS_PUBLIC_URL`、`LHS_SMTP_URL`。账号/会话、好友、设置与一次性令牌持久化在 PostgreSQL（开发可回退内存）；在线状态、房间占用、聊天与舞台同步状态仍为进程内，重启会丢失。20 Hz 舞台位置/动作/表情同步与空间音频已实现并通过双客户端本地回归；CORS/CSRF、真实 PostgreSQL/Redis 多节点验证与 LiveKit SFU 生产部署尚未完成；生产部署脚本/模板与 Electron 套壳已提供（桌面壳已加载 Web 客户端验证；部署与打包尚未实机验证）。Web 客户端已接入，本地 SFU 双客户端语音与舞台同步回归已通过。
+- 自动化测试：Node test runner + tsx，当前 41 项（认证 5、好友 3、房间/WS 5、场景周期 3、阶段同步 2、昵称 2、语音 3、背景 4、PostgreSQL 4、限流器 2、账号安全 8），通过 `pnpm test` 运行；PostgreSQL 集成测试使用 PGlite，Web 端已另做人工浏览器回归。
 
 ## 4. 实时协议
 
@@ -123,6 +123,7 @@ Live2D 合成流程：
 服务端 → 客户端
   room.state      { roomId, actors: [{ id, x, y, facing, moving, expressionId }] }  20Hz
   stage.action    { roomId, userId, motionId }
+  room.scene      { roomId, sceneKey }                 server-time light period changed
   lobby.snapshot / room.joined / room.members / room.left / chat.message / error
 ```
 

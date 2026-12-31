@@ -308,6 +308,16 @@ export default function App() {
           }
           break
         }
+        case 'room.scene': {
+          if (roomIdRef.current === message.roomId) {
+            setCurrentRoom((current) =>
+              current && current.id === message.roomId
+                ? { ...current, sceneKey: message.sceneKey }
+                : current,
+            )
+          }
+          break
+        }
         case 'room.state': {
           if (roomIdRef.current !== message.roomId) {
             return

@@ -9,7 +9,7 @@ function assertAppError(fn: () => unknown, code: string): void {
   assert.throws(fn, (error: unknown) => error instanceof AppError && error.code === code)
 }
 
-test('RoomPool seeds fixed numbered rooms and cycles their scenes', () => {
+test('RoomPool seeds fixed numbered rooms and enforces counts', () => {
   const pool = new RoomPool({ livingRooms: 4, bedroomRooms: 6 })
 
   const livingRooms = pool.listLivingRooms()
@@ -19,16 +19,10 @@ test('RoomPool seeds fixed numbered rooms and cycles their scenes', () => {
     ['living-01', 'living-02', 'living-03', 'living-04'],
   )
   assert.ok(livingRooms.every((room) => room.capacity === 12))
-  assert.deepEqual(
-    livingRooms.map((room) => room.sceneKey),
-    ['livingroom-day', 'livingroom-night', 'livingroom-midnight-light', 'livingroom-midnight'],
-  )
 
   const firstBedroom = pool.getRoomView('bedroom-001')
   assert.equal(firstBedroom.capacity, 6)
   assert.equal(firstBedroom.displayName, '卧室 1')
-  assert.equal(firstBedroom.sceneKey, 'modern-day')
-  assert.equal(pool.getRoomView('bedroom-006').sceneKey, 'modern-day')
   assert.deepEqual(pool.getBedroomSummary(), { total: 6, empty: 6, capacity: 6 })
 
   assert.throws(() => new RoomPool({ livingRooms: 0 }), /客厅数量必须是/)

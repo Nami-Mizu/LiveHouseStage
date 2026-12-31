@@ -6,11 +6,15 @@ import { buildApp } from '../src/app.ts'
 import type { BackgroundConfig, LiveKitConfig, ServerConfig } from '../src/config.ts'
 import type { EmailSender } from '../src/email.ts'
 import type { RateLimiter } from '../src/rate-limit.ts'
+import type { Realtime } from '../src/realtime.ts'
+import type { RoomPool } from '../src/rooms.ts'
 import type { Store } from '../src/store.ts'
 
 export interface TestServerOptions {
   livingRooms?: number
   bedroomRooms?: number
+  sceneTimezone?: string | null
+  now?: () => Date
   livekit?: LiveKitConfig | null
   backgrounds?: BackgroundConfig | null
   store?: Store
@@ -29,6 +33,8 @@ export interface TestUser {
 export interface TestServer {
   baseUrl: string
   wsUrl: string
+  rooms: RoomPool
+  realtime: Realtime
   register(nickname: string, options?: { email?: string; password?: string }): Promise<TestUser>
   login(email: string, password: string): Promise<TestUser>
   request<T = unknown>(
@@ -286,18 +292,20 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     databaseUrl: null,
     redisUrl: null,
     trustProxy: false,
+    sceneTimezone: options.sceneTimezone ?? null,
     publicWebUrl: 'http://localhost:5173',
     smtpUrl: null,
     emailFrom: 'LiveHouseStage <no-reply@localhost>',
     livekit: options.livekit ?? null,
     backgrounds: options.backgrounds ?? null,
   }
-  const { app } = await buildApp({
+  const { app, rooms, realtime } = await buildApp({
     config,
     logger: false,
     store: options.store,
     rateLimiter: options.rateLimiter,
     emailSender: options.emailSender,
+    now: options.now,
   })
   await app.listen({ host: '127.0.0.1', port: 0 })
   const address = app.server.address()
@@ -376,6 +384,8 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
   const server: TestServer = {
     baseUrl,
     wsUrl,
+    rooms,
+    realtime,
     register,
     login,
     request,

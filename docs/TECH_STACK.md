@@ -1,6 +1,6 @@
 # 技术栈与开发环境
 
-状态：已定（2026-12-31 更新：Web 客户端接入、昵称限改、LiveKit 语音、20 Hz 舞台同步、空间音频、加密背景、PostgreSQL/Redis、账号安全与 38 项测试）
+状态：已定（2027-01-01 更新：Web 客户端接入、昵称限改、LiveKit 语音、20 Hz 舞台同步、空间音频、服务器时间场景切换、一键本地启动、加密背景、PostgreSQL/Redis、账号安全与 41 项测试）
 开发机：Windows；官服：公网 Ubuntu 24.04 LTS；桌面端：Windows / Linux，macOS 暂不做。
 本机已具备：Node.js v26.13.0、pnpm 12.23.0、Git 2.56.1。
 
@@ -30,7 +30,7 @@
 | 数据库 | PostgreSQL 16+ + `pg`（手写 SQL 迁移；Drizzle 为后续选项） | 账号、会话、好友、设置与一次性令牌已持久化；化身、世界、聊天记录待接；未配置 `DATABASE_URL` 时本地回退内存 |
 | 缓存/在线状态 | Redis 7+ | HTTP 限流已使用 Redis（`ioredis`），未配置时回退内存；presence 与实例注册表仍待接入 |
 | 桌面壳 | Electron + electron-builder | Windows NSIS；Linux AppImage / deb（套壳与打包配置已实现，桌面壳已加载 Web 客户端验证；打包未实机验证） |
-| 测试 | Node test runner + tsx（服务端）；Vitest、Playwright（Web，后续） | 当前服务端 38 项测试（含 PGlite PostgreSQL 集成）；Web 已做人工浏览器回归（含双客户端舞台同步与空间音频） |
+| 测试 | Node test runner + tsx（服务端）；Vitest、Playwright（Web，后续） | 当前服务端 41 项测试（含 PGlite PostgreSQL 集成与场景周期）；Web 已做人工浏览器回归（含双客户端舞台同步与空间音频） |
 | 代码规范 | Biome | lint + format |
 | 官服 | Ubuntu 24.04 LTS + Docker Compose + Nginx + certbot | LiveKit 为独立容器 |
 
@@ -52,7 +52,7 @@
 ### D3 服务端用 Node
 
 - **理由**：与客户端共享 TypeScript 协议与数据模型；MVP 规模（官方客厅 12 人 / 卧室 6 人，按需实例化，实际以压测为准）预计对 Node 没有明显压力；配置上限 50 客厅 / 200 卧室满员约 1800 人需另做多节点与容量测试。
-- **首版实现（2026-12-31）**：Fastify + WebSocket 服务端已落地（`apps/server`，共享协议在 `packages/protocol`）；账号/会话、好友、设置与一次性令牌持久化到 PostgreSQL（开发可回退内存），Redis 已用于限流，邮箱验证/密码找回/邮件 HTML 页面已实现，38 项自动化测试通过；LiveKit token、加密背景解密、20 Hz 舞台状态同步与 Web 客户端已实现，本地 SFU 双客户端语音与空间音频回归已通过；生产 LiveKit 部署与真实 PostgreSQL/Redis 多节点验证待接入。
+- **首版实现（2027-01-01）**：Fastify + WebSocket 服务端已落地（`apps/server`，共享协议在 `packages/protocol`）；账号/会话、好友、设置与一次性令牌持久化到 PostgreSQL（开发可回退内存），Redis 已用于限流，邮箱验证/密码找回/邮件 HTML 页面已实现，41 项自动化测试通过；房间背景按服务器时间（可用 `LHS_SCENE_TIMEZONE` 指定时区）在 day / night / midnight 间切换并广播 `room.scene`；LiveKit token、加密背景解密、20 Hz 舞台状态同步与 Web 客户端已实现，本地 SFU 双客户端语音与空间音频回归已通过；生产 LiveKit 部署与真实 PostgreSQL/Redis 多节点验证待接入。仓库根目录同时提供 `start.bat` / `start.ps1` / `start.sh` 一键本地启动。
 - **备选**：流量上来后把状态转发热路径换成 uWebSockets.js，或拆成 Go/Rust 服务，协议不变。
 
 ### D4 状态同步

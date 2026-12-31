@@ -1,13 +1,12 @@
 import {
-  BEDROOM_SCENE_KEYS,
   DEFAULT_BEDROOM_ROOM_COUNT,
   DEFAULT_LIVING_ROOM_COUNT,
-  LIVING_SCENE_KEYS,
   MAX_BEDROOM_ROOM_COUNT,
   MAX_LIVING_ROOM_COUNT,
   ROOM_CAPACITIES,
   type RoomMember,
   type RoomRef,
+  type RoomSceneKey,
   type RoomType,
   type RoomView,
   STAGE_DEFAULT_EXPRESSION_ID,
@@ -16,10 +15,20 @@ import {
   type StagePose,
 } from '@lhs/protocol'
 import { AppError } from './errors.ts'
+import {
+  type ScenePeriod,
+  sceneKeyForRoomPeriod,
+  scenePeriodFor,
+  validateSceneTimezone,
+} from './scene-schedule.ts'
 
 export interface RoomPoolOptions {
   livingRooms?: number
   bedroomRooms?: number
+  /** IANA timezone used for day/night scene selection; omitted means server local time. */
+  sceneTimezone?: string | null
+  /** Clock injection point used by tests. */
+  now?: () => Date
 }
 
 export interface RoomDeparture {
@@ -33,17 +42,8 @@ interface InternalRoom {
   index: number
   displayName: string
   capacity: number
-  sceneKey: RoomView['sceneKey']
   members: Map<string, RoomMember>
   stage: Map<string, StageActor>
-}
-
-function sceneKeyFor<T extends string>(keys: readonly T[], index: number): T {
-  const key = keys[(index - 1) % keys.length]
-  if (key === undefined) {
-    throw new Error('场景列表不能为空')
-  }
-  return key
 }
 
 /**
@@ -54,10 +54,17 @@ export class RoomPool {
   private readonly rooms: InternalRoom[] = []
   private readonly roomById = new Map<string, InternalRoom>()
   private readonly roomIdByUser = new Map<string, string>()
+  private readonly sceneTimezone: string | null
+  private readonly now: () => Date
 
   constructor(options: RoomPoolOptions = {}) {
     const livingRooms = options.livingRooms ?? DEFAULT_LIVING_ROOM_COUNT
     const bedroomRooms = options.bedroomRooms ?? DEFAULT_BEDROOM_ROOM_COUNT
+    this.sceneTimezone = options.sceneTimezone ?? null
+    this.now = options.now ?? (() => new Date())
+    if (this.sceneTimezone) {
+      validateSceneTimezone(this.sceneTimezone)
+    }
 
     if (!Number.isInteger(livingRooms) || livingRooms < 1 || livingRooms > MAX_LIVING_ROOM_COUNT) {
       throw new Error(`客厅数量必须是 1 到 ${MAX_LIVING_ROOM_COUNT} 之间的整数`)
@@ -71,11 +78,20 @@ export class RoomPool {
     }
 
     for (let index = 1; index <= livingRooms; index += 1) {
-      this.addRoom('living', index, sceneKeyFor(LIVING_SCENE_KEYS, index))
+      this.addRoom('living', index)
     }
     for (let index = 1; index <= bedroomRooms; index += 1) {
-      this.addRoom('bedroom', index, sceneKeyFor(BEDROOM_SCENE_KEYS, index))
+      this.addRoom('bedroom', index)
     }
+  }
+
+  getScenePeriod(): ScenePeriod {
+    return scenePeriodFor(this.now(), this.sceneTimezone)
+  }
+
+  getRoomScene(roomId: string): RoomSceneKey {
+    const room = this.getInternalRoom(roomId)
+    return sceneKeyForRoomPeriod(room.type, this.getScenePeriod(), room.index)
   }
 
   listLivingRooms(): RoomView[] {
@@ -227,7 +243,7 @@ export class RoomPool {
     return { roomId, members: this.getMembers(roomId) }
   }
 
-  private addRoom(type: RoomType, index: number, sceneKey: RoomView['sceneKey']): void {
+  private addRoom(type: RoomType, index: number): void {
     const id =
       type === 'living'
         ? `living-${String(index).padStart(2, '0')}`
@@ -238,7 +254,6 @@ export class RoomPool {
       index,
       displayName: `${type === 'living' ? '客厅' : '卧室'} ${index}`,
       capacity: ROOM_CAPACITIES[type],
-      sceneKey,
       members: new Map(),
       stage: new Map(),
     }
@@ -267,7 +282,7 @@ export class RoomPool {
       index: room.index,
       displayName: room.displayName,
       capacity: room.capacity,
-      sceneKey: room.sceneKey,
+      sceneKey: this.getRoomScene(room.id),
       occupancy: room.members.size,
     }
   }

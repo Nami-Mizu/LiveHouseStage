@@ -143,6 +143,12 @@ LiveKit media goes directly to the published RTC ports, not through Nginx.
 `docker-compose.yml`; `LHS_HOST`, `LHS_PORT` and `LHS_BACKGROUND_DIR` are fixed
 for the container network.
 
+Room backgrounds follow the server's clock (06:00–17:00 day, 17:00–23:00 night,
+23:00–06:00 midnight). In Docker the default time zone is usually UTC; set
+`LHS_SCENE_TIMEZONE` (an IANA name such as `Asia/Shanghai`) in `deploy/.env` when
+the schedule should follow a specific region's local time instead. It is optional
+and defaults to the container's local time zone.
+
 Important notes:
 
 - **Never rotate `LHS_ASSET_KEY`** for an existing `content/backgrounds` set.

@@ -1,6 +1,6 @@
 # LiveHouseStage 服务端（首版）
 
-基于 Fastify 5、`@fastify/cookie` 与 `@fastify/websocket` 的官服首版服务端：邮箱账号/session、邮箱验证与密码找回、昵称（24 小时限改）、好友与在线状态、客厅/卧室房间池与匹配、房间 WebSocket 加入/离开和文字聊天、LiveKit 语音凭证签发，以及 AES-256-GCM 加密背景的登录后解密下发。默认本地开发可使用内存存储；配置 `DATABASE_URL` 后写入 PostgreSQL，配置 `REDIS_URL` 后使用 Redis 限流；生产部署强制要求 PostgreSQL、Redis、SMTP 与公开 Web 地址。
+基于 Fastify 5、`@fastify/cookie` 与 `@fastify/websocket` 的官服首版服务端：邮箱账号/session、邮箱验证与密码找回、昵称（24 小时限改）、好友与在线状态、客厅/卧室房间池与匹配、房间 WebSocket 加入/离开和文字聊天、LiveKit 语音凭证签发，以及 AES-256-GCM 加密背景的登录后解密下发；房间背景会按服务器时间自动切换 day / night / midnight 光周期。默认本地开发可使用内存存储；配置 `DATABASE_URL` 后写入 PostgreSQL，配置 `REDIS_URL` 后使用 Redis 限流；生产部署强制要求 PostgreSQL、Redis、SMTP 与公开 Web 地址。
 
 ## 运行
 
@@ -29,6 +29,7 @@ curl http://127.0.0.1:8787/api/health
 | `LHS_PORT`（回退 `PORT`） | `8787` | 监听端口 |
 | `LHS_LIVING_ROOMS` | `3` | 客厅数量，1–50 |
 | `LHS_BEDROOM_ROOMS` | `12` | 卧室数量，0–200 |
+| `LHS_SCENE_TIMEZONE` | 未设置（服务器本地时区） | 场景时钟使用的 IANA 时区（如 `Asia/Shanghai`）；非法值启动报错。06:00–17:00 为 day、17:00–23:00 为 night、23:00–06:00 为 midnight |
 | `LHS_SECURE_COOKIE` | `NODE_ENV === 'production'` | 是否给会话 Cookie 加 `Secure` |
 | `LHS_TRUST_PROXY` | `false` | 位于可信反向代理（如 Nginx）之后时设为 `true`，以便按真实客户端 IP 限流 |
 | `DATABASE_URL` | 未设置 | `postgres://` 或 `postgresql://`。配置后使用 PostgreSQL，启动时自动执行迁移；生产环境必填，未配置时本地回退内存存储 |
@@ -125,6 +126,7 @@ curl http://127.0.0.1:8787/api/health
 | `room.joined` | `room`、`members` | 加入成功；同时把成员变化广播给房间内其他连接 |
 | `room.members` | `roomId`、`members` | 房间成员变化 |
 | `room.left` | `roomId` | 离开房间或连接断开 |
+| `room.scene` | `roomId`、`sceneKey` | 服务器时间进入新光周期时发送给房内成员；同一周期内的背景变体由服务端按房间编号计算 |
 | `room.state` | `roomId`、`actors`（`id`、`x`、`y`、`facing`、`moving`、`expressionId`） | 进入房间后立即发送一次，之后每 50ms 广播房间内全部演员状态；客户端忽略自己的演员条目 |
 | `stage.action` | `roomId`、`userId`、`motionId` | 房间动作广播（包含发送者）；客户端只对 Live2D 远端角色和已知动作 ID 应用 |
 | `chat.message` | `message`（含 `id`、`roomId`、`userId`、`nickname`、`text`、`sentAt`） | 房间文字消息 |
@@ -136,12 +138,13 @@ curl http://127.0.0.1:8787/api/health
 - 登出会以 close code 4002 断开连接。
 - 连接断开即退出当前房间；重连后需要重新执行 `lobby.join`，不恢复上一连接的位置/表情。进入房间后会立即收到一次 `room.state`，之后每 50ms 广播当前房间的演员状态；客户端以 20Hz 发送 `stage.update`，动作通过 `stage.action` 广播。没有断线座位宽限期、`seq`、速度校验、重连快照恢复或语音信令；语音凭证改由 HTTP `POST /api/voice/token` 签发，LiveKit 媒体连接不经过本服务端 WebSocket。
 - 已在房间内再次 `lobby.join` 会返回 `ALREADY_IN_ROOM`；换房请先 `room.leave`。
+- 服务器约每 30 秒检查一次场景周期（进入 day / night / midnight）；周期变化时向房内成员发送 `room.scene`，并向在线客户端刷新 `lobby.snapshot`。加入房间时 `room.joined.room.sceneKey` 始终是当前时刻的场景。
 
 ## 房间与服务
 
 - 默认 **3 个客厅（每间 12 人）+ 12 个卧室（每间 6 人）**；可通过环境变量调大至 50 / 200，但不能超过上限。房间 ID 为 `living-01`、`living-02`… / `bedroom-001`、`bedroom-002`…；显示名称为“客厅 1”“卧室 1”等。
 - 客厅自动匹配按“人数最多且未满、并列取编号小者”；指定客厅需要编号存在且未满。卧室自动只进入空房；已有人卧室只能由好友通过好友当前卧室入口进入。没有空卧室时只能选择好友当前所在卧室或改去客厅。
-- 客厅场景键按 `LIVING_SCENE_KEYS` 循环分配（`livingroom-day` / `livingroom-night` / `livingroom-midnight-light` / `livingroom-midnight`），卧室按 `BEDROOM_SCENE_KEYS` 循环（`modern-day` / `modern-dusk` / `modern-midnight` / `modern-midnight-lamp` / `modern-midnight-ceiling`）。
+- 背景按服务器时钟分为三个光周期（`LHS_SCENE_TIMEZONE` 未设置时用服务器本地时区）：06:00–17:00 为 `day`，17:00–23:00 为 `night`，23:00–06:00 为 `midnight`。客厅在 day / night 使用 `livingroom-day` / `livingroom-night`，midnight 在 `livingroom-midnight` / `livingroom-midnight-light` 间按房间编号轮换；卧室在 day / night 使用 `modern-day` / `modern-dusk`，midnight 在 `modern-midnight` / `modern-midnight-lamp` / `modern-midnight-ceiling` 间按房间编号轮换。同一房间的所有成员收到同一个场景键。
 - 一个账号一个房间；服务端在加入前完成容量、好友关系、好友隐私设置和房间类型检查。
 
 ## 测试与限制
@@ -151,6 +154,6 @@ pnpm --filter @lhs/server typecheck
 pnpm --filter @lhs/server test
 ```
 
-当前 38 项测试：认证 5 项、好友 3 项、房间 5 项、阶段同步 2 项、昵称 2 项、语音 3 项、背景 4 项、PostgreSQL 存储 4 项、限流器 2 项、账号安全 8 项。覆盖注册/登录/登出、Cookie 与 WS 鉴权、设置、好友申请/应答/删除/拉黑、隐身与允许加入、无空卧室路径、房间匹配与容量、聊天和错误码、20Hz 舞台姿态/动作同步与边界校验、昵称修改冷却与冲突、语音状态/token/未配置/未进房错误、背景密钥校验与解密路由、迁移与 PGlite 持久化、一次性验证/重置令牌、邮件链接 HTML 页面、注册/登录/好友码/好友请求限流以及生产配置校验。PostgreSQL 集成测试使用 PGlite，真实 PostgreSQL/Redis 部署冒烟、并发与压测尚未完成；Web 端接口接入、本地 LiveKit 双客户端语音、空间音频、20Hz 舞台同步与加密背景页面已通过手工浏览器回归验证。
+当前 41 项测试：认证 5 项、好友 3 项、房间 5 项、场景周期 3 项、阶段同步 2 项、昵称 2 项、语音 3 项、背景 4 项、PostgreSQL 存储 4 项、限流器 2 项、账号安全 8 项。覆盖注册/登录/登出、Cookie 与 WS 鉴权、设置、好友申请/应答/删除/拉黑、隐身与允许加入、无空卧室路径、房间匹配与容量、聊天和错误码、服务器时间场景切换与 `room.scene` 广播、20Hz 舞台姿态/动作同步与边界校验、昵称修改冷却与冲突、语音状态/token/未配置/未进房错误、背景密钥校验与解密路由、迁移与 PGlite 持久化、一次性验证/重置令牌、邮件链接 HTML 页面、注册/登录/好友码/好友请求限流以及生产配置校验。PostgreSQL 集成测试使用 PGlite，真实 PostgreSQL/Redis 部署冒烟、并发与压测尚未完成；Web 端接口接入、本地 LiveKit 双客户端语音、空间音频、20Hz 舞台同步与加密背景页面已通过手工浏览器回归验证。
 
 尚未实现：CORS、CSRF 防护、背景密钥托管与轮换、真实 PostgreSQL/Redis 部署冒烟与多节点测试、LiveKit SFU 生产部署与压测、`seq`/速度校验/断线快照恢复、举报/审核、社区服账号开关。Web 客户端已接入，根目录 [README](../../README.md) 记录了当前功能与边界。多人规则与后续设计见 [docs/MULTIPLAYER.md](../../docs/MULTIPLAYER.md)，当前接口契约以 [`packages/protocol`](../../packages/protocol/src/index.ts) 为准。部署脚本与模板见 [deploy/README.md](../../deploy/README.md)（Docker 全栈尚未实机验证）。

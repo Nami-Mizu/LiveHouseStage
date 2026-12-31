@@ -16,6 +16,7 @@ import { decode, encode } from '@msgpack/msgpack'
 import { type RawData, WebSocket } from 'ws'
 import { AppError } from './errors.ts'
 import type { RoomPool } from './rooms.ts'
+import type { ScenePeriod } from './scene-schedule.ts'
 import type { Store } from './store.ts'
 
 const CHAT_RATE_WINDOW_MS = 2_000
@@ -24,6 +25,7 @@ const STAGE_UPDATE_RATE_WINDOW_MS = 1_000
 const STAGE_UPDATE_RATE_MAX = 45
 const STAGE_ACTION_RATE_WINDOW_MS = 2_000
 const STAGE_ACTION_RATE_MAX = 10
+const SCENE_CHECK_INTERVAL_MS = 30_000
 
 export interface RealtimeLogger {
   error(error: unknown, message: string): void
@@ -54,16 +56,50 @@ function rawDataToBytes(data: RawData): Uint8Array {
 export class Realtime {
   private readonly connections = new Map<string, Connection>()
   private readonly stageTimer: NodeJS.Timeout
+  private readonly sceneTimer: NodeJS.Timeout
+  private lastScenePeriod: ScenePeriod
 
   constructor(
     private readonly store: Store,
     private readonly rooms: RoomPool,
     private readonly logger: RealtimeLogger,
   ) {
+    this.lastScenePeriod = this.rooms.getScenePeriod()
     this.stageTimer = setInterval(() => {
       this.broadcastRoomStates()
     }, STAGE_SYNC_INTERVAL_MS)
     this.stageTimer.unref()
+    this.sceneTimer = setInterval(() => {
+      try {
+        this.refreshScenePeriods()
+      } catch (error) {
+        this.logger.error(error, 'Failed to refresh room scenes')
+      }
+    }, SCENE_CHECK_INTERVAL_MS)
+    this.sceneTimer.unref()
+  }
+
+  refreshScenePeriods(): void {
+    const period = this.rooms.getScenePeriod()
+    if (period === this.lastScenePeriod) {
+      return
+    }
+    this.lastScenePeriod = period
+    for (const connection of this.connections.values()) {
+      const roomId = this.rooms.getCurrentRoomId(connection.userId)
+      if (!roomId) {
+        continue
+      }
+      this.sendMessage(connection, {
+        v: WS_PROTOCOL_VERSION,
+        t: 'room.scene',
+        roomId,
+        sceneKey: this.rooms.getRoomScene(roomId),
+      })
+    }
+    void this.broadcastLobbySnapshots().catch((error) => {
+      this.logger.error(error, 'Failed to refresh lobby after scene change')
+    })
   }
 
   async accept(socket: WebSocket, userId: string): Promise<void> {
@@ -148,6 +184,7 @@ export class Realtime {
 
   closeAll(): void {
     clearInterval(this.stageTimer)
+    clearInterval(this.sceneTimer)
     const connections = [...this.connections.values()]
     for (const connection of connections) {
       this.removeFromRoom(connection.userId, null)
