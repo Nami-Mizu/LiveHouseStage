@@ -1,7 +1,9 @@
 /**
  * Prepares local runtime assets for the web app.
  *
- * - Purchased backgrounds are copied from the local `asset` folder (never committed).
+ * - Backgrounds are copied from the local `asset` folder (never committed): bedroom
+ *   views are purchased assets, and living-room views are used with the cooperation
+ *   of the artist 考拉Koala, credited in the project.
  * - The active Live2D avatar is built from its configured source: either the public
  *   `content/avatars` tree or a local-only `asset` model. Runtime output (renamed ASCII
  *   files plus a generated model3.json) is gitignored.
@@ -25,9 +27,10 @@ const assets = {
   'room_midnight.jpg': 'modern-midnight.jpg',
   'room_midnight_light_1.jpg': 'modern-midnight-lamp.jpg',
   'room_midnight_light_2.jpg': 'modern-midnight-ceiling.jpg',
-  'livingroom_day.mp4': 'study-day.mp4',
-  'livingroom_noon.mp4': 'study-noon.mp4',
-  'livingroom_night.mp4': 'study-night.mp4',
+  'livingroom_day.png': 'livingroom-day.png',
+  'livingroom_night.png': 'livingroom-night.png',
+  'livingroom_midnight_light.png': 'livingroom-midnight-light.png',
+  'livingroom_midnight.png': 'livingroom-midnight.png',
 }
 
 /** @param {string} value */

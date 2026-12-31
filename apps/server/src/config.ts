@@ -5,12 +5,19 @@ import {
   MAX_LIVING_ROOM_COUNT,
 } from '@lhs/protocol'
 
+export interface LiveKitConfig {
+  url: string
+  apiKey: string
+  apiSecret: string
+}
+
 export interface ServerConfig {
   host: string
   port: number
   livingRooms: number
   bedroomRooms: number
   secureCookie: boolean
+  livekit: LiveKitConfig | null
 }
 
 function readInteger(
@@ -47,6 +54,23 @@ function readBoolean(value: string | undefined, fallback: boolean): boolean {
   throw new Error(`无法解析布尔配置值 ${JSON.stringify(value)}`)
 }
 
+function readLiveKitConfig(env: NodeJS.ProcessEnv): LiveKitConfig | null {
+  const url = (env.LIVEKIT_URL ?? '').trim()
+  const apiKey = (env.LIVEKIT_API_KEY ?? '').trim()
+  const apiSecret = (env.LIVEKIT_API_SECRET ?? '').trim()
+  const configured = [url, apiKey, apiSecret].filter((value) => value !== '').length
+  if (configured === 0) {
+    return null
+  }
+  if (configured !== 3) {
+    throw new Error('LIVEKIT_URL、LIVEKIT_API_KEY、LIVEKIT_API_SECRET 需要同时设置')
+  }
+  if (!/^wss?:\/\//i.test(url)) {
+    throw new Error('LIVEKIT_URL 必须以 ws:// 或 wss:// 开头')
+  }
+  return { url, apiKey, apiSecret }
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   return {
     host: (env.LHS_HOST ?? '').trim() || '0.0.0.0',
@@ -68,5 +92,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       'LHS_BEDROOM_ROOMS',
     ),
     secureCookie: readBoolean(env.LHS_SECURE_COOKIE, env.NODE_ENV === 'production'),
+    livekit: readLiveKitConfig(env),
   }
 }

@@ -21,7 +21,7 @@ test('RoomPool seeds fixed numbered rooms and cycles their scenes', () => {
   assert.ok(livingRooms.every((room) => room.capacity === 12))
   assert.deepEqual(
     livingRooms.map((room) => room.sceneKey),
-    ['study-day', 'study-noon', 'study-night', 'study-day'],
+    ['livingroom-day', 'livingroom-night', 'livingroom-midnight-light', 'livingroom-midnight'],
   )
 
   const firstBedroom = pool.getRoomView('bedroom-001')

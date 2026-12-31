@@ -1,5 +1,9 @@
+import type { RoomType } from '@lhs/protocol'
+
 export type SceneKind = 'image' | 'video'
-export type SceneRoomId = 'modern' | 'study'
+export type SceneRoomId = RoomType
+
+export const LIVING_ROOM_ARTIST = '考拉Koala'
 
 export interface SceneDefinition {
   id: string
@@ -21,14 +25,14 @@ export interface SceneRoom {
   scenes: SceneDefinition[]
 }
 
-const modernName = '现代公寓'
-const studyName = '窗边书房'
+const livingName = '客厅'
+const bedroomName = '卧室'
 
-/** The warm dusk view is the landing scene until a saved preference exists. */
+/** The warm dusk view is the landing scene until a room assigns another scene. */
 export const DEFAULT_SCENE: SceneDefinition = {
   id: 'modern-dusk',
-  roomId: 'modern',
-  roomName: modernName,
+  roomId: 'bedroom',
+  roomName: bedroomName,
   label: '黄昏',
   kind: 'image',
   src: '/media/modern-dusk.jpg',
@@ -38,14 +42,61 @@ export const DEFAULT_SCENE: SceneDefinition = {
 
 export const SCENE_ROOMS: SceneRoom[] = [
   {
-    id: 'modern',
-    name: modernName,
+    id: 'living',
+    name: livingName,
+    description: `画师 ${LIVING_ROOM_ARTIST} 合作背景 / 4 种光照`,
+    scenes: [
+      {
+        id: 'livingroom-day',
+        roomId: 'living',
+        roomName: livingName,
+        label: '白昼',
+        kind: 'image',
+        src: '/media/livingroom-day.png',
+        fallback: 'radial-gradient(120% 90% at 64% 42%, #e8ddff 0%, #9a8fd2 42%, #4a437e 100%)',
+        accent: '#b8a7ff',
+      },
+      {
+        id: 'livingroom-night',
+        roomId: 'living',
+        roomName: livingName,
+        label: '晚霞',
+        kind: 'image',
+        src: '/media/livingroom-night.png',
+        fallback: 'radial-gradient(120% 90% at 62% 38%, #ffe3ef 0%, #e890b8 38%, #574081 100%)',
+        accent: '#ffb3c3',
+      },
+      {
+        id: 'livingroom-midnight-light',
+        roomId: 'living',
+        roomName: livingName,
+        label: '深夜暖光',
+        kind: 'image',
+        src: '/media/livingroom-midnight-light.png',
+        fallback: 'radial-gradient(120% 90% at 60% 44%, #f3e4c6 0%, #797392 44%, #1f1c33 100%)',
+        accent: '#ffe1a8',
+      },
+      {
+        id: 'livingroom-midnight',
+        roomId: 'living',
+        roomName: livingName,
+        label: '深夜',
+        kind: 'image',
+        src: '/media/livingroom-midnight.png',
+        fallback: 'radial-gradient(120% 90% at 60% 42%, #3d52a2 0%, #1f2c60 50%, #090d21 100%)',
+        accent: '#809dff',
+      },
+    ],
+  },
+  {
+    id: 'bedroom',
+    name: bedroomName,
     description: '高细节 4K 背景 / 5 种光照',
     scenes: [
       {
         id: 'modern-day',
-        roomId: 'modern',
-        roomName: modernName,
+        roomId: 'bedroom',
+        roomName: bedroomName,
         label: '白昼',
         kind: 'image',
         src: '/media/modern-day.jpg',
@@ -55,8 +106,8 @@ export const SCENE_ROOMS: SceneRoom[] = [
       DEFAULT_SCENE,
       {
         id: 'modern-midnight',
-        roomId: 'modern',
-        roomName: modernName,
+        roomId: 'bedroom',
+        roomName: bedroomName,
         label: '深夜',
         kind: 'image',
         src: '/media/modern-midnight.jpg',
@@ -65,8 +116,8 @@ export const SCENE_ROOMS: SceneRoom[] = [
       },
       {
         id: 'modern-midnight-lamp',
-        roomId: 'modern',
-        roomName: modernName,
+        roomId: 'bedroom',
+        roomName: bedroomName,
         label: '小夜灯',
         kind: 'image',
         src: '/media/modern-midnight-lamp.jpg',
@@ -75,50 +126,13 @@ export const SCENE_ROOMS: SceneRoom[] = [
       },
       {
         id: 'modern-midnight-ceiling',
-        roomId: 'modern',
-        roomName: modernName,
+        roomId: 'bedroom',
+        roomName: bedroomName,
         label: '顶灯',
         kind: 'image',
         src: '/media/modern-midnight-ceiling.jpg',
         fallback: 'radial-gradient(120% 90% at 52% 36%, #fff2d0 0%, #9c8fd4 34%, #29285a 100%)',
         accent: '#ffe5ac',
-      },
-    ],
-  },
-  {
-    id: 'study',
-    name: studyName,
-    description: '宽画幅 1080p 循环视频 / 3 种时段',
-    scenes: [
-      {
-        id: 'study-day',
-        roomId: 'study',
-        roomName: studyName,
-        label: '白昼',
-        kind: 'video',
-        src: '/media/study-day.mp4',
-        fallback: 'radial-gradient(120% 90% at 50% 34%, #e2f3ff 0%, #90bce6 42%, #4d6c8d 100%)',
-        accent: '#a9d8ff',
-      },
-      {
-        id: 'study-noon',
-        roomId: 'study',
-        roomName: studyName,
-        label: '午后',
-        kind: 'video',
-        src: '/media/study-noon.mp4',
-        fallback: 'radial-gradient(120% 90% at 50% 38%, #fff1b8 0%, #e7ad55 44%, #7c4c3e 100%)',
-        accent: '#ffd27a',
-      },
-      {
-        id: 'study-night',
-        roomId: 'study',
-        roomName: studyName,
-        label: '夜晚',
-        kind: 'video',
-        src: '/media/study-night.mp4',
-        fallback: 'radial-gradient(120% 90% at 50% 36%, #2f6c9f 0%, #18385e 46%, #0c1830 100%)',
-        accent: '#7ab8ff',
       },
     ],
   },

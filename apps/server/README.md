@@ -1,6 +1,6 @@
 # LiveHouseStage 服务端（首版）
 
-基于 Fastify 5、`@fastify/cookie` 与 `@fastify/websocket` 的官服首版服务端：邮箱账号/session、好友与在线状态、客厅/卧室房间池与匹配、房间 WebSocket 加入/离开和文字聊天。本版只用于开发与协议验证，**不是生产部署版本**。
+基于 Fastify 5、`@fastify/cookie` 与 `@fastify/websocket` 的官服首版服务端：邮箱账号/session、昵称（24 小时限改）、好友与在线状态、客厅/卧室房间池与匹配、房间 WebSocket 加入/离开和文字聊天，以及 LiveKit 语音凭证签发。本版只用于开发与协议验证，**不是生产部署版本**。
 
 ## 运行
 
@@ -19,7 +19,7 @@ pnpm typecheck       # 全仓库类型检查
 curl http://127.0.0.1:8787/api/health
 ```
 
-服务端目录：`src/index.ts` 入口、`app.ts` 组装、`config.ts` 配置、`http.ts` HTTP 与 `/ws` 路径、`realtime.ts` WebSocket/大厅广播、`rooms.ts` 房间池、`store.ts` 内存存储、`auth.ts` 密码与会话、`errors.ts` 错误类型；共享类型和 zod schema 在 [`packages/protocol`](../../packages/protocol/src/index.ts)。
+服务端目录：`src/index.ts` 入口、`app.ts` 组装、`config.ts` 配置、`http.ts` HTTP 与 `/ws` 路径、`realtime.ts` WebSocket/大厅广播、`rooms.ts` 房间池、`store.ts` 内存存储、`auth.ts` 密码与会话、`voice.ts` LiveKit token 签发、`errors.ts` 错误类型；共享类型和 zod schema 在 [`packages/protocol`](../../packages/protocol/src/index.ts)。
 
 ## 配置
 
@@ -30,8 +30,11 @@ curl http://127.0.0.1:8787/api/health
 | `LHS_LIVING_ROOMS` | `3` | 客厅数量，1–50 |
 | `LHS_BEDROOM_ROOMS` | `12` | 卧室数量，0–200 |
 | `LHS_SECURE_COOKIE` | `NODE_ENV === 'production'` | 是否给会话 Cookie 加 `Secure` |
+| `LIVEKIT_URL` | 未设置 | LiveKit SFU 地址，必须以 `ws://` 或 `wss://` 开头 |
+| `LIVEKIT_API_KEY` | 未设置 | LiveKit API Key |
+| `LIVEKIT_API_SECRET` | 未设置 | LiveKit API Secret（只应保存在服务端） |
 
-非法整数或布尔值会在启动时抛出错误。当前不自动加载 `.env.local`，需通过进程环境变量传入。
+非法整数或布尔值会在启动时抛出错误。三项 `LIVEKIT_*` 必须同时配置或全部留空，只配置一部分会在启动时报错。当前不自动加载 `.env.local`，需通过进程环境变量传入。
 
 ## 存储与会话
 
@@ -51,6 +54,9 @@ curl http://127.0.0.1:8787/api/health
 | `POST /api/auth/logout` | 删除 session、清除 Cookie、断开该账号的 WebSocket；204 |
 | `GET /api/auth/session` | 返回 `{ user }` 或 `{ user: null }` |
 | `GET /api/lobby` | 返回当前账号的 `LobbyView`（客厅列表、卧室汇总、好友在线/房间、好友请求、当前房间） |
+| `PATCH /api/me/nickname` | 修改昵称；body `{ nickname }`；返回 `{ user }`；24 小时内只能改一次 |
+| `GET /api/voice/status` | 返回 `{ enabled }`，表示服务端是否配置了 LiveKit |
+| `POST /api/voice/token` | 为当前所在房间签发 `{ url, token, roomId }`；未配置 503 `VOICE_UNAVAILABLE`，未进房 409 `NOT_IN_ROOM` |
 | `PATCH /api/me/settings` | 修改 `invisible` / `allowFriendJoin`，至少一项；返回 `{ user }` |
 | `POST /api/friends/request` | 按 8 位好友码发起请求；body `{ friendCode }`；201 `{ requestId }` |
 | `POST /api/friends/respond` | 处理收到的请求；body `{ requestId, accept }`；返回 `{ ok: true }` |
@@ -59,7 +65,14 @@ curl http://127.0.0.1:8787/api/health
 | `POST /api/blocks` | 屏蔽用户；body `{ userId }`；204 |
 | `DELETE /api/blocks/:userId` | 解除屏蔽；204 |
 
-校验约束：邮箱最长 254；昵称 2–24 个字符；密码 8–128 位；好友码为 8 位字母数字（服务端不区分大小写）；聊天消息 trim 后 1–300 字。`SelfUser` 包含 `id`、`email`、`nickname`、`friendCode`、`settings` 与 `createdAt`；不要把密码哈希或会话 token 写入客户端日志。
+校验约束：邮箱最长 254；昵称 2–24 个字符，每 24 小时最多修改一次；密码 8–128 位；好友码为 8 位字母数字（服务端不区分大小写）；聊天消息 trim 后 1–300 字。`SelfUser` 包含 `id`、`email`、`nickname`、`friendCode`、`settings`、`createdAt` 与 `nicknameChangedAt`；不要把密码哈希或会话 token 写入客户端日志。昵称无变化返回 400 `NICKNAME_UNCHANGED`，被占用返回 409 `NICKNAME_TAKEN`，冷却中返回 429 `NICKNAME_CHANGE_TOO_SOON`。
+
+## 语音凭证
+
+- 三项 `LIVEKIT_*` 全部配置后，`GET /api/voice/status` 返回 `{ enabled: true }`；否则 token 接口返回 503 `VOICE_UNAVAILABLE`。
+- `POST /api/voice/token` 只给当前在房间的账号签发令牌：客户端收到 `{ url, token, roomId }`；LiveKit 的 `identity` 为账号 ID、`name` 为昵称、`room` 为服务端房间 ID（如 `living-01`），TTL 为 7200 秒（2 小时），权限包含 `roomJoin`、`canPublish`、`canSubscribe`。
+- API Key / API Secret 只在服务端使用，不随令牌响应下发。媒体流由 LiveKit SFU 处理，不经过本服务端。
+- 未进入房间时请求 token 返回 409 `NOT_IN_ROOM`。语音凭证不通过 `/ws` 下发，也没有单独的语音信令通道。
 
 ## WebSocket
 
@@ -91,14 +104,14 @@ curl http://127.0.0.1:8787/api/health
 
 - 同一账号只保留一条 WebSocket；新连接会以 close code 4001（replaced）替换旧连接，旧连接先退出房间。
 - 登出会以 close code 4002 断开连接。
-- 连接断开即退出当前房间；重连后需要重新执行 `lobby.join`。没有断线座位宽限期、位置/表情 20 Hz 同步、LiveKit token 或语音信令。
+- 连接断开即退出当前房间；重连后需要重新执行 `lobby.join`。没有断线座位宽限期、位置/表情 20 Hz 同步或语音信令；语音凭证改由 HTTP `POST /api/voice/token` 签发，LiveKit 媒体连接不经过本服务端 WebSocket。
 - 已在房间内再次 `lobby.join` 会返回 `ALREADY_IN_ROOM`；换房请先 `room.leave`。
 
 ## 房间与服务
 
 - 默认 **3 个客厅（每间 12 人）+ 12 个卧室（每间 6 人）**；可通过环境变量调大至 50 / 200，但不能超过上限。房间 ID 为 `living-01`、`living-02`… / `bedroom-001`、`bedroom-002`…；显示名称为“客厅 1”“卧室 1”等。
 - 客厅自动匹配按“人数最多且未满、并列取编号小者”；指定客厅需要编号存在且未满。卧室自动只进入空房；已有人卧室只能由好友通过好友当前卧室入口进入。没有空卧室时只能选择好友当前所在卧室或改去客厅。
-- 客厅/卧室的场景键目前按协议中的预览场景列表循环分配（`study-*` / `modern-*`）；最终 `livingroom` / `room` 背景变体分配尚未确定。
+- 客厅场景键按 `LIVING_SCENE_KEYS` 循环分配（`livingroom-day` / `livingroom-night` / `livingroom-midnight-light` / `livingroom-midnight`），卧室按 `BEDROOM_SCENE_KEYS` 循环（`modern-day` / `modern-dusk` / `modern-midnight` / `modern-midnight-lamp` / `modern-midnight-ceiling`）。
 - 一个账号一个房间；服务端在加入前完成容量、好友关系、好友隐私设置和房间类型检查。
 
 ## 测试与限制
@@ -108,6 +121,6 @@ pnpm --filter @lhs/server typecheck
 pnpm --filter @lhs/server test
 ```
 
-当前 13 项测试：认证 5 项、好友 3 项、房间 5 项，覆盖注册/登录/登出、Cookie 与 WS 鉴权、设置、好友申请/应答/删除/拉黑、隐身与允许加入、无空卧室路径、房间匹配与容量、聊天和错误码。客户端集成测试、并发/压测、持久化与多节点测试尚未完成。
+当前 18 项测试：认证 5 项、好友 3 项、房间 5 项、昵称 2 项、语音 3 项，覆盖注册/登录/登出、Cookie 与 WS 鉴权、设置、好友申请/应答/删除/拉黑、隐身与允许加入、无空卧室路径、房间匹配与容量、聊天和错误码、昵称修改冷却与冲突，以及语音状态/token/未配置/未进房错误。并发/压测、持久化与多节点测试尚未完成；Web 端接口接入与本地 LiveKit 双客户端语音已通过手工浏览器回归验证。
 
-尚未实现：Web 客户端接入、PostgreSQL/Redis 持久化、邮箱验证与密码找回、限流/CSRF、CORS、官方背景打包、LiveKit token/语音、20 Hz 房间状态同步、举报/审核、社区服账号开关。多人规则与后续设计见 [docs/MULTIPLAYER.md](../../docs/MULTIPLAYER.md)，当前接口契约以 [`packages/protocol`](../../packages/protocol/src/index.ts) 为准。
+尚未实现：PostgreSQL/Redis 持久化、邮箱验证与密码找回、HTTP 限流与 CSRF、CORS、官方背景打包、LiveKit SFU 生产部署与压测、20 Hz 房间状态同步、举报/审核、社区服账号开关。Web 客户端已接入，根目录 [README](../../README.md) 记录了当前功能与边界。多人规则与后续设计见 [docs/MULTIPLAYER.md](../../docs/MULTIPLAYER.md)，当前接口契约以 [`packages/protocol`](../../packages/protocol/src/index.ts) 为准。

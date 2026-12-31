@@ -2,6 +2,8 @@ import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import {
   FRIEND_CODE_ALPHABET,
   FRIEND_CODE_LENGTH,
+  NICKNAME_CHANGE_COOLDOWN_HOURS,
+  NICKNAME_CHANGE_COOLDOWN_MS,
   type SelfUser,
   type UserPublic,
   type UserSettings,
@@ -42,6 +44,16 @@ function generateFriendCode(): string {
     code += FRIEND_CODE_ALPHABET[randomInt(FRIEND_CODE_ALPHABET.length)] ?? ''
   }
   return code
+}
+
+function formatCooldown(remainingMs: number): string {
+  const totalMinutes = Math.max(1, Math.ceil(remainingMs / 60_000))
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
+  if (hours === 0) {
+    return `${totalMinutes} 分钟`
+  }
+  return minutes === 0 ? `${hours} 小时` : `${hours} 小时 ${minutes} 分钟`
 }
 
 /**
@@ -90,6 +102,7 @@ export class MemoryStore {
       friendCode,
       settings: { invisible: false, allowFriendJoin: true },
       createdAt: new Date().toISOString(),
+      nicknameChangedAt: null,
       passwordHash: input.passwordHash,
     }
 
@@ -129,7 +142,46 @@ export class MemoryStore {
       friendCode: record.friendCode,
       settings: { ...record.settings },
       createdAt: record.createdAt,
+      nicknameChangedAt: record.nicknameChangedAt,
     }
+  }
+
+  updateNickname(userId: string, nickname: string, nowMs = Date.now()): SelfUser {
+    const user = this.usersById.get(userId)
+    if (!user) {
+      throw new AppError('USER_NOT_FOUND', '用户不存在', 404)
+    }
+
+    const nextNickname = nickname.trim()
+    if (nextNickname === user.nickname) {
+      throw new AppError('NICKNAME_UNCHANGED', '昵称没有变化', 400)
+    }
+
+    const nextLookup = nicknameKey(nextNickname)
+    const existingUserId = this.userIdByNickname.get(nextLookup)
+    if (existingUserId && existingUserId !== userId) {
+      throw new AppError('NICKNAME_TAKEN', '该昵称已被使用', 409)
+    }
+
+    if (user.nicknameChangedAt) {
+      const changedAt = Date.parse(user.nicknameChangedAt)
+      if (!Number.isNaN(changedAt)) {
+        const remaining = changedAt + NICKNAME_CHANGE_COOLDOWN_MS - nowMs
+        if (remaining > 0) {
+          throw new AppError(
+            'NICKNAME_CHANGE_TOO_SOON',
+            `昵称每 ${NICKNAME_CHANGE_COOLDOWN_HOURS} 小时只能修改一次，还需等待${formatCooldown(remaining)}`,
+            429,
+          )
+        }
+      }
+    }
+
+    this.userIdByNickname.delete(nicknameKey(user.nickname))
+    user.nickname = nextNickname
+    user.nicknameChangedAt = new Date(nowMs).toISOString()
+    this.userIdByNickname.set(nextLookup, userId)
+    return this.toSelfUser(user)
   }
 
   updateSettings(userId: string, patch: Partial<UserSettings>): SelfUser {

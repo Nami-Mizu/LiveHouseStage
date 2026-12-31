@@ -6,6 +6,7 @@ import { registerHttpRoutes } from './http.ts'
 import { Realtime } from './realtime.ts'
 import { RoomPool } from './rooms.ts'
 import { MemoryStore } from './store.ts'
+import { VoiceService } from './voice.ts'
 
 export interface BuildAppOptions {
   config: ServerConfig
@@ -17,6 +18,7 @@ export interface BuiltApp {
   store: MemoryStore
   rooms: RoomPool
   realtime: Realtime
+  voice: VoiceService
 }
 
 export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
@@ -38,10 +40,12 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const realtime = new Realtime(store, rooms, {
     error: (error, message) => app.log.error({ err: error }, message),
   })
+  const voice = new VoiceService(config.livekit)
 
   registerHttpRoutes(app, {
     store,
     realtime,
+    voice,
     secureCookie: config.secureCookie,
   })
 
@@ -49,5 +53,5 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     realtime.closeAll()
   })
 
-  return { app, store, rooms, realtime }
+  return { app, store, rooms, realtime, voice }
 }

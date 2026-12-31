@@ -2,18 +2,26 @@ import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { AVATAR_EXPRESSIONS, AVATAR_MOTIONS } from '../avatar'
 import type { ChatMessage } from '../chat'
 
+// Mirrors CHAT_MAX_LENGTH in packages/protocol; kept local so the web bundle
+// does not pull the server-side zod schemas into the browser.
+const CHAT_MAX_LENGTH = 300
+
 interface ChatPanelProps {
   roomName: string
+  onlineCount: number
+  connected: boolean
   messages: ChatMessage[]
   expressionId: string
   onExpressionSelect: (id: string) => void
   onMotion: (id: string) => void
-  onSend: (text: string) => void
+  onSend: (text: string) => boolean
   onClose: () => void
 }
 
 export function ChatPanel({
   roomName,
+  onlineCount,
+  connected,
   messages,
   expressionId,
   onExpressionSelect,
@@ -35,11 +43,12 @@ export function ChatPanel({
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const text = draft.trim()
-    if (!text) {
+    if (!text || !connected) {
       return
     }
-    onSend(text)
-    setDraft('')
+    if (onSend(text)) {
+      setDraft('')
+    }
   }
 
   return (
@@ -48,9 +57,13 @@ export function ChatPanel({
         <div>
           <div className="chat-title-row">
             <h2 className="chat-title">房间聊天</h2>
-            <span className="chat-badge">本地</span>
+            <span className={`chat-badge${connected ? '' : ' is-offline'}`}>
+              {connected ? '官服' : '重连中'}
+            </span>
           </div>
-          <p className="chat-subtitle">{roomName} · 1 人在线</p>
+          <p className="chat-subtitle">
+            {roomName} · {onlineCount} 人在线
+          </p>
         </div>
         <button type="button" className="icon-button" aria-label="收起聊天" onClick={onClose}>
           <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
@@ -103,19 +116,30 @@ export function ChatPanel({
       ) : null}
 
       <div className="chat-messages" ref={listRef} role="log" aria-live="polite">
-        {messages.map((message) =>
-          message.kind === 'system' ? (
-            <div className="system-message" key={message.id}>
-              <span className="system-dot" aria-hidden="true" />
-              <p>{message.text}</p>
+        {messages.map((message) => {
+          if (message.kind === 'system') {
+            return (
+              <div className="system-message" key={message.id}>
+                <span className="system-dot" aria-hidden="true" />
+                <p>{message.text}</p>
+              </div>
+            )
+          }
+          if (message.kind === 'self') {
+            return (
+              <div className="self-message" key={message.id}>
+                <span className="self-author">{message.author}</span>
+                <p className="self-bubble">{message.text}</p>
+              </div>
+            )
+          }
+          return (
+            <div className="other-message" key={message.id}>
+              <span className="other-author">{message.author}</span>
+              <p className="other-bubble">{message.text}</p>
             </div>
-          ) : (
-            <div className="self-message" key={message.id}>
-              <span className="self-author">{message.author}</span>
-              <p className="self-bubble">{message.text}</p>
-            </div>
-          ),
-        )}
+          )
+        })}
       </div>
 
       <form className="chat-form" onSubmit={handleSubmit}>
@@ -127,15 +151,16 @@ export function ChatPanel({
           className="chat-input"
           type="text"
           value={draft}
-          maxLength={120}
+          maxLength={CHAT_MAX_LENGTH}
           autoComplete="off"
-          placeholder="说点什么…"
+          disabled={!connected}
+          placeholder={connected ? '说点什么…' : '连接断开，暂时无法发送'}
           onChange={(event) => setDraft(event.target.value)}
         />
         <button
           type="submit"
           className="send-button"
-          disabled={!draft.trim()}
+          disabled={!connected || !draft.trim()}
           aria-label="发送消息"
         >
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -151,7 +176,9 @@ export function ChatPanel({
           </svg>
         </button>
       </form>
-      <p className="chat-footnote">本地演示 · 尚未连接服务器</p>
+      <p className="chat-footnote">
+        {connected ? '房间聊天 · 消息会广播给当前房间成员' : '与官服的连接已断开，暂时无法发送'}
+      </p>
     </aside>
   )
 }

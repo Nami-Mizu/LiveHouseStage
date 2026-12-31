@@ -1,6 +1,6 @@
 # 架构设计（草案）
 
-版本：v0.4（2026-12-31；加入多人房间、官服账号/好友与资源签发方向；补充首版服务端实现状态）
+版本：v0.5（2026-12-31；补充 Web 客户端、昵称限改、LiveKit 语音与 18 项测试的实现状态）
 适用范围：P2 MVP；所有结论需经 P1 spike 验证后更新。
 
 ## 1. 系统总览
@@ -31,7 +31,7 @@
 
 ### 2.1 层次
 
-- **UI 层（React）**：登录与大厅、房间列表、好友面板、化身选择、设置、聊天面板、举报入口；后续的世界/气泡编辑器。
+- **UI 层（React）**：登录/注册、大厅与好友、房间 Dock、个人中心（含语音、通知与署名）、快捷操作页；后续的化身选择、编辑器与举报入口。
 - **场景层（PixiJS）**：背景图层、视差、道具、座位、可交互物、深度排序、角色合成、文字气泡。
 - **化身层**：`packages/avatar-runtime` 接口 + Live2D 实现；负责参数（表情、眨眼、口型、头部朝向）、物理、动作。
 - **网络层**：WebSocket（msgpack + zod）、HTTP API、LiveKit 客户端。
@@ -98,15 +98,15 @@ Live2D 合成流程：
 ### 3.4 首版服务端实现（2026-12-31，进程内存储）
 
 - 代码位于 `apps/server/`，共享协议类型与 zod schema 位于 `packages/protocol/`；使用 Fastify 5、`@fastify/cookie`、`@fastify/websocket`、MessagePack、Argon2id 与 zod。运行和接口说明见 [apps/server/README.md](../apps/server/README.md)。
-- HTTP：`/api/health`、注册/登录/登出/当前会话、`/api/lobby`、设置修改、好友请求/应答/删除、拉黑列表与操作。错误统一为 `{ error: { code, message } }`。
+- HTTP：`/api/health`、注册/登录/登出/当前会话、`/api/lobby`、昵称修改（24 小时冷却）、设置修改、好友请求/应答/删除、拉黑列表与操作、语音状态查询与 LiveKit token 签发。错误统一为 `{ error: { code, message } }`。
 - WebSocket `/ws`：通过会话 Cookie 在升级前鉴权；客户端发 `lobby.join`（客厅自动/指定编号、卧室空房/好友卧室）、`room.leave`、`chat.send`；服务端发 `lobby.snapshot`、`room.joined`、`room.members`、`room.left`、`chat.message`、`error`。同一账号只保留一条连接；聊天上限 300 字并有基础频率限制。
-- 房间池：默认 3 个客厅（12 人）+ 12 个卧室（6 人），上限 50 / 200；房间 ID 为 `living-01`、`bedroom-001` 等，场景键暂按预览场景循环分配。好友卧室必须校验好友关系、可见性、允许加入和容量。
-- 配置：`LHS_HOST`、`LHS_PORT` / `PORT`、`LHS_LIVING_ROOMS`、`LHS_BEDROOM_ROOMS`、`LHS_SECURE_COOKIE`。session、好友、在线状态、房间占用与聊天状态全部在进程内存中，重启即丢失；暂无 PostgreSQL/Redis、邮箱验证与密码找回、登录/好友码限流、LiveKit token/语音、20 Hz 状态同步、Web 客户端接入与 CORS。
-- 自动化测试：Node test runner + tsx，当前 13 项（认证、好友、房间/WS），通过 `pnpm test` 运行。
+- 房间池：默认 3 个客厅（12 人）+ 12 个卧室（6 人），上限 50 / 200；房间 ID 为 `living-01`、`bedroom-001` 等，场景键按协议列表（客厅 4 种、卧室 5 种）循环分配。好友卧室必须校验好友关系、可见性、允许加入和容量。
+- 配置：`LHS_HOST`、`LHS_PORT` / `PORT`、`LHS_LIVING_ROOMS`、`LHS_BEDROOM_ROOMS`、`LHS_SECURE_COOKIE`、`LIVEKIT_URL`、`LIVEKIT_API_KEY`、`LIVEKIT_API_SECRET`（三项必须同时设置，URL 必须是 `ws://` 或 `wss://`）。session、好友、在线状态、房间占用与聊天状态全部在进程内存中，重启即丢失；暂无 PostgreSQL/Redis、邮箱验证与密码找回、登录/好友码限流、20 Hz 状态同步、CORS 与 LiveKit SFU 生产部署。Web 客户端已接入；本地 SFU 双客户端语音回归已通过。
+- 自动化测试：Node test runner + tsx，当前 18 项（认证 5、好友 3、房间/WS 5、昵称 2、语音 3），通过 `pnpm test` 运行；Web 端已另做人工浏览器回归。
 
 ## 4. 实时协议
 
-> 本节是目标房间状态同步协议，尚未实现；首版实际的账号、大厅、加入房间与聊天事件见 3.4 与 [apps/server/README.md](../apps/server/README.md)（首版没有 `seq`、20 Hz 状态或 LiveKit 事件）。
+> 本节是目标房间状态同步协议，尚未实现；首版实际的账号、大厅、加入房间、聊天与 LiveKit token（HTTP）行为见 3.4 与 [apps/server/README.md](../apps/server/README.md)（首版没有 `seq`、20 Hz 状态或 LiveKit 事件）。
 
 消息信封：`{ "v": 0, "t": "事件名", "seq": 123, ... }`；WebSocket 二进制用 msgpack，zod 校验。
 

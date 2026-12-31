@@ -1,15 +1,17 @@
+export type ChatMessageKind = 'system' | 'self' | 'other'
+
 export interface ChatMessage {
   id: string
-  kind: 'system' | 'self'
+  kind: ChatMessageKind
   author: string
   text: string
 }
 
-export const INITIAL_MESSAGES: ChatMessage[] = [
-  {
-    id: 'welcome',
+export function createRoomWelcomeMessage(roomName: string): ChatMessage {
+  return {
+    id: 'room-welcome',
     kind: 'system',
     author: 'LiveHouseStage',
-    text: '舞台已点亮。点一下地板走两步，或者在这里发条消息，让气泡从头顶冒出来。',
-  },
-]
+    text: `已进入${roomName}。房间里的消息会实时显示在这里，试着打个招呼吧。`,
+  }
+}

@@ -21,8 +21,16 @@ export const FRIEND_CODE_LENGTH = 8
 export const FRIEND_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
 export const CHAT_MAX_LENGTH = 300
+export const NICKNAME_CHANGE_COOLDOWN_HOURS = 24
+export const NICKNAME_CHANGE_COOLDOWN_MS = NICKNAME_CHANGE_COOLDOWN_HOURS * 60 * 60 * 1000
+export const VOICE_TOKEN_TTL_SECONDS = 2 * 60 * 60
 
-export const LIVING_SCENE_KEYS = ['study-day', 'study-noon', 'study-night'] as const
+export const LIVING_SCENE_KEYS = [
+  'livingroom-day',
+  'livingroom-night',
+  'livingroom-midnight-light',
+  'livingroom-midnight',
+] as const
 export const BEDROOM_SCENE_KEYS = [
   'modern-day',
   'modern-dusk',
@@ -47,6 +55,7 @@ export interface SelfUser {
   friendCode: string
   settings: UserSettings
   createdAt: string
+  nicknameChangedAt: string | null
 }
 
 export interface UserPublic {
@@ -109,6 +118,16 @@ export interface LobbyView {
     outgoing: OutgoingFriendRequest[]
   }
   currentRoomId: string | null
+}
+
+export interface VoiceStatus {
+  enabled: boolean
+}
+
+export interface VoiceCredentials {
+  url: string
+  token: string
+  roomId: string
 }
 
 export interface LobbySnapshotEvent extends LobbyView {
@@ -199,6 +218,10 @@ export const friendRequestSchema = z.object({
 export const friendRespondSchema = z.object({
   requestId: z.string().min(1).max(64),
   accept: z.boolean(),
+})
+
+export const nicknameUpdateSchema = z.object({
+  nickname: nicknameSchema,
 })
 
 export const settingsSchema = z

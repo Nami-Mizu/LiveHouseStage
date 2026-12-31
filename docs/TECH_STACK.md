@@ -1,6 +1,6 @@
 # 技术栈与开发环境
 
-状态：已定（2026-12-31 更新：首版服务端实现与进程内存储范围）
+状态：已定（2026-12-31 更新：Web 客户端接入、昵称限改、LiveKit 语音与本地通知）
 开发机：Windows；官服：公网 Ubuntu 24.04 LTS；桌面端：Windows / Linux，macOS 暂不做。
 本机已具备：Node.js v26.13.0、pnpm 12.23.0、Git 2.56.1。
 
@@ -24,13 +24,13 @@
 | 场景渲染 | PixiJS 8（WebGL2） | 分层背景、视差、道具、深度排序、气泡 |
 | Live2D | 官方 Cubism Core 5.1 + untitled-pixi-live2d-engine 1.5.3（原型） | PixiJS 8 原生渲染管线；离屏 WebGL 作为压测备选 |
 | 面部追踪 | MediaPipe Face Landmarker（WASM）或等价本地方案 | 仅本地计算，只发送归一化参数 |
-| 语音 | LiveKit（自托管 SFU）+ `livekit-client` | 客户端做空间音频；服务端只发 token |
+| 语音 | LiveKit（自托管 SFU）+ `livekit-client` 2.26.3 + `livekit-server-sdk` 2.21.0 | 服务端只签发 token；Web 已支持自动开麦、静音与同房间成员音量（0–200%，本机） |
 | 实时通道 | 原生 WebSocket + `@msgpack/msgpack` + zod | 不引入 Socket.IO |
-| HTTP API | Fastify + `@fastify/cookie` + `@fastify/websocket` + zod | 首版已实现账号、好友、房间大厅与 WS；token/举报待接 |
+| HTTP API | Fastify + `@fastify/cookie` + `@fastify/websocket` + zod | 首版已实现账号、好友、房间大厅、WS、昵称与 LiveKit token；举报与持久化待接 |
 | 数据库 | PostgreSQL 16+ + Drizzle ORM | 账号、化身、世界、聊天记录；首版服务端暂用进程内存储 |
 | 缓存/在线状态 | Redis 7+ | presence、限流、实例注册表；首版暂用内存 presence |
 | 桌面壳 | Electron + electron-builder | Windows NSIS；Linux AppImage / deb |
-| 测试 | Node test runner + tsx（服务端）；Vitest、Playwright（Web，后续） | 当前服务端 13 项测试 |
+| 测试 | Node test runner + tsx（服务端）；Vitest、Playwright（Web，后续） | 当前服务端 18 项测试；Web 已做人工浏览器回归 |
 | 代码规范 | Biome | lint + format |
 | 官服 | Ubuntu 24.04 LTS + Docker Compose + Nginx + certbot | LiveKit 为独立容器 |
 
@@ -52,7 +52,7 @@
 ### D3 服务端用 Node
 
 - **理由**：与客户端共享 TypeScript 协议与数据模型；MVP 规模（官方客厅 12 人 / 卧室 6 人，按需实例化，实际以压测为准）预计对 Node 没有明显压力；配置上限 50 客厅 / 200 卧室满员约 1800 人需另做多节点与容量测试。
-- **首版实现（2026-12-31）**：Fastify + WebSocket 服务端已落地（`apps/server`，共享协议在 `packages/protocol`），目前用进程内存储，13 项自动化测试通过；LiveKit、PostgreSQL/Redis 与 20Hz 状态同步待接入。
+- **首版实现（2026-12-31）**：Fastify + WebSocket 服务端已落地（`apps/server`，共享协议在 `packages/protocol`），目前用进程内存储，18 项自动化测试通过；LiveKit token 与 Web 客户端已实现，本地 SFU 双客户端语音回归已通过；生产 LiveKit 部署、PostgreSQL/Redis 与 20Hz 状态同步待接入。
 - **备选**：流量上来后把状态转发热路径换成 uWebSockets.js，或拆成 Go/Rust 服务，协议不变。
 
 ### D4 状态同步
@@ -66,6 +66,7 @@
 - LiveKit 自托管，与官服同机起步；服务端只签发 JWT、做房间映射，不混音、不渲染。
 - 客户端用化身位置计算音量与声像；默认 PTT（按键说话），支持独立静音与降噪。
 - 生产环境必须 HTTPS；LiveKit 需按官方文档开放信令/媒体/TURN 端口（常见为 7880/TCP、7881/TCP、50000–50100/UDP，TURN/TLS 另按文档规划，避免与 Nginx 的 443 冲突）。
+- **首版实现（2026-12-31）**：`livekit-server-sdk` 2.21.0 签发 2 小时房间 token，需同时配置 `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET`；Web 已接入自动开麦、静音、音频播放解锁与同房间成员音量（0–200%，保存在本机 `localStorage`）。本地 SFU 双客户端语音回归已完成；生产 LiveKit 部署、PTT、空间音频、降噪与 TURN 验证仍待完成。
 
 ### D6 性能预算（初始目标）
 

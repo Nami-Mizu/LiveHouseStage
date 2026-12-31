@@ -11,6 +11,7 @@ try {
       livingRooms: config.livingRooms,
       bedroomRooms: config.bedroomRooms,
       secureCookie: config.secureCookie,
+      voiceEnabled: config.livekit !== null,
     },
     'LiveHouseStage server ready',
   )

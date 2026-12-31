@@ -168,6 +168,19 @@ export class RoomPool {
     return this.toRoomView(room)
   }
 
+  updateMemberNickname(userId: string, nickname: string): boolean {
+    const roomId = this.roomIdByUser.get(userId)
+    if (!roomId) {
+      return false
+    }
+    const member = this.roomById.get(roomId)?.members.get(userId)
+    if (!member) {
+      return false
+    }
+    member.nickname = nickname
+    return true
+  }
+
   removeUser(userId: string): RoomDeparture | null {
     const roomId = this.roomIdByUser.get(userId)
     if (!roomId) {

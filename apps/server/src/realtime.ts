@@ -86,6 +86,24 @@ export class Realtime {
     this.broadcastLobbySnapshots()
   }
 
+  notifyNicknameChanged(userId: string): void {
+    const user = this.store.getUserById(userId)
+    if (!user) {
+      return
+    }
+    if (this.rooms.updateMemberNickname(userId, user.nickname)) {
+      const roomId = this.rooms.getCurrentRoomId(userId)
+      if (roomId) {
+        this.notifyRoomMembers(roomId)
+      }
+    }
+    this.broadcastLobbySnapshots()
+  }
+
+  getCurrentRoomId(userId: string): string | null {
+    return this.rooms.getCurrentRoomId(userId)
+  }
+
   disconnectUser(userId: string): void {
     const connection = this.connections.get(userId)
     if (!connection) {

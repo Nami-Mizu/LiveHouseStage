@@ -3,6 +3,7 @@ import {
   friendRequestSchema,
   friendRespondSchema,
   loginSchema,
+  nicknameUpdateSchema,
   registerSchema,
   settingsSchema,
   type UserPublic,
@@ -20,6 +21,7 @@ import {
 import { AppError } from './errors.ts'
 import type { Realtime } from './realtime.ts'
 import type { MemoryStore } from './store.ts'
+import type { VoiceService } from './voice.ts'
 
 interface Parser<T> {
   safeParse(
@@ -61,11 +63,12 @@ function getErrorStatusCode(error: unknown): number | null {
 export interface HttpRouteDeps {
   store: MemoryStore
   realtime: Realtime
+  voice: VoiceService
   secureCookie: boolean
 }
 
 export function registerHttpRoutes(app: FastifyInstance, deps: HttpRouteDeps): void {
-  const { store, realtime, secureCookie } = deps
+  const { store, realtime, voice, secureCookie } = deps
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof AppError) {
@@ -139,12 +142,42 @@ export function registerHttpRoutes(app: FastifyInstance, deps: HttpRouteDeps): v
     return reply.send(view)
   })
 
+  app.patch('/api/me/nickname', async (request, reply) => {
+    const user = requireRequestUser(request, store)
+    const input = parseInput(nicknameUpdateSchema, request.body)
+    const updated = store.updateNickname(user.id, input.nickname)
+    realtime.notifyNicknameChanged(user.id)
+    return reply.send({ user: updated })
+  })
+
   app.patch('/api/me/settings', async (request, reply) => {
     const user = requireRequestUser(request, store)
     const input = parseInput(settingsSchema, request.body)
     const updated = store.updateSettings(user.id, input)
     realtime.refreshLobby()
     return reply.send({ user: updated })
+  })
+
+  app.get('/api/voice/status', async (request, reply) => {
+    requireRequestUser(request, store)
+    return reply.send({ enabled: voice.enabled })
+  })
+
+  app.post('/api/voice/token', async (request, reply) => {
+    const user = requireRequestUser(request, store)
+    if (!voice.enabled) {
+      throw new AppError('VOICE_UNAVAILABLE', '语音服务尚未配置', 503)
+    }
+    const roomId = realtime.getCurrentRoomId(user.id)
+    if (!roomId) {
+      throw new AppError('NOT_IN_ROOM', '你还没有进入房间', 409)
+    }
+    const credentials = await voice.createCredentials({
+      roomId,
+      userId: user.id,
+      nickname: user.nickname,
+    })
+    return reply.send(credentials)
   })
 
   app.post('/api/friends/request', async (request, reply) => {

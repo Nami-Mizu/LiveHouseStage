@@ -26,6 +26,15 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+## LiveKit 组件（Apache License 2.0）
+
+| 组件 | 版本 | 说明 | 项目地址 |
+|---|---|---|---|
+| `livekit-client` | 2.26.3 | Web 客户端语音连接、麦克风控制与同房间成员音量 | <https://github.com/livekit/client-sdk-js> |
+| `livekit-server-sdk` | 2.21.0 | 服务端签发 LiveKit 房间 JWT | <https://github.com/livekit/server-sdk-js> |
+
+以上组件适用 Apache License 2.0；完整文本见各包内 LICENSE，也可在 <https://www.apache.org/licenses/LICENSE-2.0> 查阅。分发包含这些组件的构建产物时应随附许可证文本；具体版权与署名以各包内 LICENSE / NOTICE 为准。
+
 ## 服务端依赖（除注明外均为 MIT License）
 
 | 组件 | 版本 | 版权声明 | 项目地址 |
