@@ -1,6 +1,6 @@
 # 技术栈与开发环境
 
-状态：已定（2026-12-30）
+状态：已定（2026-12-31 更新：首版服务端实现与进程内存储范围）
 开发机：Windows；官服：公网 Ubuntu 24.04 LTS；桌面端：Windows / Linux，macOS 暂不做。
 本机已具备：Node.js v26.13.0、pnpm 12.23.0、Git 2.56.1。
 
@@ -26,11 +26,11 @@
 | 面部追踪 | MediaPipe Face Landmarker（WASM）或等价本地方案 | 仅本地计算，只发送归一化参数 |
 | 语音 | LiveKit（自托管 SFU）+ `livekit-client` | 客户端做空间音频；服务端只发 token |
 | 实时通道 | 原生 WebSocket + `@msgpack/msgpack` + zod | 不引入 Socket.IO |
-| HTTP API | Fastify + zod | 鉴权、元数据、token、举报 |
-| 数据库 | PostgreSQL 16+ + Drizzle ORM | 账号、化身、世界、聊天记录 |
-| 缓存/在线状态 | Redis 7+ | presence、限流、实例注册表 |
+| HTTP API | Fastify + `@fastify/cookie` + `@fastify/websocket` + zod | 首版已实现账号、好友、房间大厅与 WS；token/举报待接 |
+| 数据库 | PostgreSQL 16+ + Drizzle ORM | 账号、化身、世界、聊天记录；首版服务端暂用进程内存储 |
+| 缓存/在线状态 | Redis 7+ | presence、限流、实例注册表；首版暂用内存 presence |
 | 桌面壳 | Electron + electron-builder | Windows NSIS；Linux AppImage / deb |
-| 测试 | Vitest；Playwright（后续） | |
+| 测试 | Node test runner + tsx（服务端）；Vitest、Playwright（Web，后续） | 当前服务端 13 项测试 |
 | 代码规范 | Biome | lint + format |
 | 官服 | Ubuntu 24.04 LTS + Docker Compose + Nginx + certbot | LiveKit 为独立容器 |
 
@@ -52,6 +52,7 @@
 ### D3 服务端用 Node
 
 - **理由**：与客户端共享 TypeScript 协议与数据模型；MVP 规模（官方客厅 12 人 / 卧室 6 人，按需实例化，实际以压测为准）预计对 Node 没有明显压力；配置上限 50 客厅 / 200 卧室满员约 1800 人需另做多节点与容量测试。
+- **首版实现（2026-12-31）**：Fastify + WebSocket 服务端已落地（`apps/server`，共享协议在 `packages/protocol`），目前用进程内存储，13 项自动化测试通过；LiveKit、PostgreSQL/Redis 与 20Hz 状态同步待接入。
 - **备选**：流量上来后把状态转发热路径换成 uWebSockets.js，或拆成 Go/Rust 服务，协议不变。
 
 ### D4 状态同步
@@ -68,7 +69,7 @@
 
 ### D6 性能预算（初始目标）
 
-- 官方客厅 12 人 / 卧室 6 人（首发实际启用数待定；性能验收可按客厅 16 人留余量）；中端核显笔记本 30fps+，目标 60fps。
+- 官方客厅 12 人 / 卧室 6 人（首发 3 客厅 / 12 卧室已确认；性能验收可按客厅 16 人留余量）；中端核显笔记本 30fps+，目标 60fps。
 - 只对可见/近处化身更新完整物理与高帧率；离屏暂停；远处降低到 5–10Hz。
 - 后续再做 Live2D LOD、纹理图集、按需加载与 Web Worker 拆分。
 
@@ -102,7 +103,7 @@
 - 编辑器 VS Code，推荐 Biome 扩展；浏览器用 Chrome / Edge（WebGL2、WebRTC 完整）。
 - 本地依赖：Docker Desktop 可选，用于本地起 PostgreSQL / Redis / LiveKit；也可以直接连测试 Ubuntu。
 - 麦克风/摄像头需要安全上下文：`http://localhost` 可直接开发；局域网调试需 HTTPS。
-- 环境变量统一走 `.env.local`，不入库；提供 `.env.example`。
+- 环境变量统一走 `.env.local`，不入库；提供 `.env.example`。首版服务端目前直接读取进程环境变量（`LHS_*`），尚未自动加载 `.env.local`。
 
 ### 4.2 官服与自托管（Ubuntu）
 

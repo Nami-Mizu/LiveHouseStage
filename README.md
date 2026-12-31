@@ -4,7 +4,7 @@
 
 仓库：<https://github.com/Nami-Mizu/LiveHouseStage>
 
-> 当前阶段：P1 技术验证 · 前端骨架可本地运行；公开默认 Live2D 化身「若叶温水」已接入；用户协议、模型签发与水印方案已整理为草案；多人模式（客厅/卧室、账号与好友）已完成设计对齐，尚未接入服务端与语音。
+> 当前阶段：P1 技术验证 · Web 前端骨架可本地运行，公开默认 Live2D 化身「若叶温水」已接入；用户协议、模型签发与水印方案为草案；多人模式的官服首版服务端已实现（进程内存储）：账号/session、好友/在线状态、客厅/卧室房间池与 WebSocket 加入/聊天；Web 客户端接入、语音与持久化尚未实现。
 
 ## 已定方向
 
@@ -42,12 +42,17 @@
 
 原则是：默认不允许模型二次分发；模型进入多人房间时必须向用户和上传者显著告知客户端提取风险；对用户不可见但已在协议中告知的水印只作为追责线索，不替代法律授权。
 
-## 多人模式与服务端（设计，未实现）
+## 多人模式与服务端（首版已实现，未接入客户端）
 
-- 官服使用本地账号与好友关系：邮箱 + 密码、服务端会话、好友码、Redis presence 和 WebSocket 推送；账号与好友不跨服，社区服可以开关这套模块。
-- 大厅：选择客厅时优先进入人数最多的未满房间，也可指定编号；选择卧室时只自动匹配空房，已占用的卧室只能通过好友当前所在房间进入；没有空卧室时只能去好友卧室或客厅。
-- 房间池：客厅与卧室按需实例化；配置上限为客厅 50 / 卧室 200，建议首个官服从 3 / 12 开始（待确认）。服务端不做渲染，LiveKit 只转发语音。
-- 官方房间背景由官方客户端内置，服务器只下发场景键；社区服可用自己的背景包，房间不接收背景上传。完整规则、接口草案和容量假设见 [MULTIPLAYER.md](docs/MULTIPLAYER.md)。
+官方多人模式的设计见 [MULTIPLAYER.md](docs/MULTIPLAYER.md)。首版 Fastify + WebSocket 服务端位于 `apps/server/`，共享协议在 `packages/protocol/`，当前已实现并通过自动化测试：
+
+- **账号与会话**：邮箱 + 密码（Argon2id）、HttpOnly / SameSite 会话 Cookie（`lhs_session`，30 天）、注册 / 登录 / 登出 / 会话查询；昵称与 8 位好友码。
+- **好友与在线状态**：好友码申请 / 同意 / 拒绝 / 删除、拉黑与解除、隐身与“允许好友加入我的卧室”；通过个人 WebSocket 频道推送在线状态、所在房间与请求变化。首版全部在服务端进程内保存。
+- **大厅与房间池**：默认 3 个客厅（12 人）+ 12 个卧室（6 人），配置上限 50 / 200；客厅自动选人数最多且未满的房间或指定编号，卧室自动只进空房，好友卧室按好友当前所在房间校验；房间 ID 如 `living-01`、`bedroom-001`，场景键暂时按现有预览场景循环分配。
+- **房间 WebSocket**：`/ws` 使用 MessagePack + zod；客户端可发 `lobby.join`（`living-auto` / `living-specific` / `bedroom-empty` / `bedroom-friend`）、`room.leave`、`chat.send`；服务端发 `lobby.snapshot`、`room.joined`、`room.members`、`room.left`、`chat.message`、`error`。同一账号只保留一条连接，聊天单条上限 300 字并有基础频率限制。
+- **运行配置**：`LHS_HOST`、`LHS_PORT` / `PORT`、`LHS_LIVING_ROOMS`、`LHS_BEDROOM_ROOMS`、`LHS_SECURE_COOKIE`；详细说明与测试见 [apps/server/README.md](apps/server/README.md)。
+
+**当前边界**：数据、会话与在线状态都在 `apps/server` 进程内存中，重启即丢失；尚未接入 Web 客户端、PostgreSQL / Redis 持久化、邮箱验证与密码找回、LiveKit token / 语音、20 Hz 位置与表情同步、HTTP/账号限流、CORS/部署配置和社区服账号开关。官方房间背景仍按[多人模式设计](docs/MULTIPLAYER.md)由客户端内置，服务器只下发场景键；背景素材的公开分发授权仍待核对。
 
 ## 技术栈
 
@@ -59,13 +64,15 @@ TypeScript 全栈 · Node.js 26 LTS · pnpm workspace · React + Vite + PixiJS +
 
 ```bash
 pnpm install
-pnpm dev           # 自动同步运行时素材并启动 http://127.0.0.1:5173
+pnpm dev            # Web：自动同步运行时素材并启动 http://127.0.0.1:5173
+pnpm dev:server     # 另开终端：Fastify + WebSocket，默认 http://127.0.0.1:8787
 ```
 
 - `pnpm dev` 与 `pnpm build` 会先运行 `pnpm assets:sync`。`assets:sync` 从 `../asset`（可用 `LHS_ASSET_DIR` 覆盖）复制背景素材，并把默认化身源文件转换为 ASCII 运行时路径；生成物写入已 gitignore 的 `apps/web/public/`。
 - 背景素材不随仓库分发；缺失时页面仍可打开，背景退化为渐变。默认化身源文件随仓库提供；其运行时生成或加载失败时回退 SVG 占位。
 - 背景映射在 `apps/web/src/scenes.ts` 与 `scripts/sync-assets.mjs`；默认化身映射在 `apps/web/avatar.config.json`，源文件位于 `content/avatars/ruoyewenshui/`。
-- 校验：`pnpm typecheck`、`pnpm lint`、`pnpm build`。
+- 首版服务端只使用进程内存储，供本地联调和自动化测试；默认 3 个客厅 / 12 个卧室，可用 `LHS_LIVING_ROOMS`、`LHS_BEDROOM_ROOMS` 调整（上限 50 / 200），`LHS_PORT` 覆盖端口，生产环境默认启用 Secure Cookie。接口说明见 [apps/server/README.md](apps/server/README.md)。Web 客户端尚未调用服务端。
+- 校验：`pnpm typecheck`、`pnpm test`、`pnpm lint`、`pnpm build`。
 
 ## 仓库结构
 
@@ -74,8 +81,8 @@ docs/                       产品、路线图、技术栈、架构、许可证�
 docs/legal/                 用户/创作者协议、隐私政策、风险告知等草案
 apps/web/                   Web 客户端骨架（React + PixiJS + Live2D 原型）
 apps/desktop/               Electron 套壳（规划）
-apps/server/                Node 中转服务（规划）
-packages/protocol/          前后端共享协议与 schema（规划）
+apps/server/                首版 Fastify + WebSocket 服务（账号/session、好友、房间池、WS 加入/聊天；进程内存储）
+packages/protocol/          前后端共享协议与 schema（首版账号、大厅、房间、聊天）
 packages/world-format/      2.5D 世界包、气泡主题格式与校验（规划）
 packages/avatar-runtime/    化身运行时接口 + Live2D 实现（规划）
 content/avatars/            公开默认 Live2D 化身源文件（单独许可）
@@ -100,7 +107,8 @@ deploy/                     官服 Docker Compose、Nginx 等部署文件（规�
 
 - 把当前预览场景收进 `world.json`：分层视差、前景遮挡、世界包校验。
 - 补全 Live2D 原型：默认化身的待机动作、口型 / 眨眼 / 物理回归、12 个化身同屏性能压测（客厅上限，可按 16 留余量），并把运行时抽取到 `packages/avatar-runtime`。
-- 搭最小 Fastify + WebSocket 服务：官服本地账号、好友与在线状态、客厅 / 卧室房间池和大厅匹配、房间状态同步，把本地聊天换成多人同步。
+- 把 Web 客户端接入首版服务端：登录 / 会话、大厅选择客厅或卧室、好友请求与设置、房间成员与聊天；补 CORS / 同源与错误提示。
+- 服务端下一阶段：PostgreSQL + Redis 替换进程内存、邮箱验证 / 密码找回、限流与风控、LiveKit token 与语音、20 Hz 位置 / 表情同步与房间状态广播；补客户端并发、重连与房间满员测试。
 - 其余 P1 验证：语音、面捕、Electron 壳、气泡主题。
 - 协议与技术草案定稿：补充运营者信息与保存期限，律师审阅法务文本；服务端上线前实现 `copyId` 签发记录、签名 manifest 与独立的风险告知确认。
 - 核对背景素材的公开分发授权：确认原购买条款是否允许公开原始图片 / 视频；在取得明确许可前保持本地使用。加密传输不改变著作权授权。

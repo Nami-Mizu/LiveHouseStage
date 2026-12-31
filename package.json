@@ -10,9 +10,12 @@
   "packageManager": "pnpm@12.23.0",
   "scripts": {
     "dev": "pnpm --filter @lhs/web dev",
+    "dev:server": "pnpm --filter @lhs/server dev",
+    "start:server": "pnpm --filter @lhs/server start",
     "build": "pnpm --filter @lhs/web build",
     "preview": "pnpm --filter @lhs/web preview",
-    "typecheck": "pnpm --filter @lhs/web typecheck",
+    "test": "pnpm --filter @lhs/server test",
+    "typecheck": "pnpm --filter @lhs/protocol typecheck && pnpm --filter @lhs/server typecheck && pnpm --filter @lhs/web typecheck",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "assets:sync": "node scripts/sync-assets.mjs"

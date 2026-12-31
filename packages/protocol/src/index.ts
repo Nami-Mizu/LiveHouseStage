@@ -1,0 +1,251 @@
+import { z } from 'zod'
+
+export const WS_PROTOCOL_VERSION = 0
+export const SESSION_COOKIE_NAME = 'lhs_session'
+export const SESSION_TTL_DAYS_DEFAULT = 30
+
+export const LIVING_ROOM_CAPACITY = 12
+export const BEDROOM_CAPACITY = 6
+export const ROOM_CAPACITIES = {
+  living: LIVING_ROOM_CAPACITY,
+  bedroom: BEDROOM_CAPACITY,
+} as const
+
+export const DEFAULT_LIVING_ROOM_COUNT = 3
+export const DEFAULT_BEDROOM_ROOM_COUNT = 12
+export const MAX_LIVING_ROOM_COUNT = 50
+export const MAX_BEDROOM_ROOM_COUNT = 200
+
+export const FRIEND_CODE_LENGTH = 8
+// Avoid I, O, 0, 1 so friend codes are easier to read aloud and type.
+export const FRIEND_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+export const CHAT_MAX_LENGTH = 300
+
+export const LIVING_SCENE_KEYS = ['study-day', 'study-noon', 'study-night'] as const
+export const BEDROOM_SCENE_KEYS = [
+  'modern-day',
+  'modern-dusk',
+  'modern-midnight',
+  'modern-midnight-lamp',
+  'modern-midnight-ceiling',
+] as const
+
+export type RoomType = 'living' | 'bedroom'
+export type LivingSceneKey = (typeof LIVING_SCENE_KEYS)[number]
+export type BedroomSceneKey = (typeof BEDROOM_SCENE_KEYS)[number]
+
+export interface UserSettings {
+  invisible: boolean
+  allowFriendJoin: boolean
+}
+
+export interface SelfUser {
+  id: string
+  email: string
+  nickname: string
+  friendCode: string
+  settings: UserSettings
+  createdAt: string
+}
+
+export interface UserPublic {
+  id: string
+  nickname: string
+}
+
+export interface RoomRef {
+  id: string
+  type: RoomType
+  index: number
+  displayName: string
+}
+
+export interface RoomView extends RoomRef {
+  capacity: number
+  sceneKey: LivingSceneKey | BedroomSceneKey
+  occupancy: number
+}
+
+export interface RoomMember extends UserPublic {}
+
+export interface ChatMessage {
+  id: string
+  roomId: string
+  userId: string
+  nickname: string
+  text: string
+  sentAt: string
+}
+
+export interface FriendPresence extends UserPublic {
+  online: boolean
+  room: RoomRef | null
+}
+
+export interface IncomingFriendRequest {
+  id: string
+  from: UserPublic
+  createdAt: string
+}
+
+export interface OutgoingFriendRequest {
+  id: string
+  to: UserPublic
+  createdAt: string
+}
+
+export interface LobbyView {
+  user: SelfUser
+  livingRooms: RoomView[]
+  bedroomSummary: {
+    total: number
+    empty: number
+    capacity: number
+  }
+  friends: FriendPresence[]
+  friendRequests: {
+    incoming: IncomingFriendRequest[]
+    outgoing: OutgoingFriendRequest[]
+  }
+  currentRoomId: string | null
+}
+
+export interface LobbySnapshotEvent extends LobbyView {
+  v: typeof WS_PROTOCOL_VERSION
+  t: 'lobby.snapshot'
+}
+
+export interface RoomJoinedEvent {
+  v: typeof WS_PROTOCOL_VERSION
+  t: 'room.joined'
+  room: RoomView
+  members: RoomMember[]
+}
+
+export interface RoomMembersEvent {
+  v: typeof WS_PROTOCOL_VERSION
+  t: 'room.members'
+  roomId: string
+  members: RoomMember[]
+}
+
+export interface RoomLeftEvent {
+  v: typeof WS_PROTOCOL_VERSION
+  t: 'room.left'
+  roomId: string
+}
+
+export interface ChatMessageEvent {
+  v: typeof WS_PROTOCOL_VERSION
+  t: 'chat.message'
+  message: ChatMessage
+}
+
+export interface ErrorEvent {
+  v: typeof WS_PROTOCOL_VERSION
+  t: 'error'
+  code: string
+  message: string
+}
+
+export type ServerMessage =
+  | LobbySnapshotEvent
+  | RoomJoinedEvent
+  | RoomMembersEvent
+  | RoomLeftEvent
+  | ChatMessageEvent
+  | ErrorEvent
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+export const emailSchema = z
+  .string()
+  .trim()
+  .min(3, '邮箱格式不正确')
+  .max(254, '邮箱过长')
+  .regex(emailPattern, '邮箱格式不正确')
+
+export const nicknameSchema = z
+  .string()
+  .trim()
+  .min(2, '昵称至少 2 个字符')
+  .max(24, '昵称最多 24 个字符')
+  .refine((nickname) => !/\p{Cc}/u.test(nickname), '昵称包含非法字符')
+
+export const passwordSchema = z.string().min(8, '密码至少 8 位').max(128, '密码最多 128 位')
+
+export const registerSchema = z.object({
+  email: emailSchema,
+  password: passwordSchema,
+  nickname: nicknameSchema,
+})
+
+export const loginSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1, '请输入密码').max(128, '密码最多 128 位'),
+})
+
+export const friendCodeSchema = z
+  .string()
+  .trim()
+  .length(FRIEND_CODE_LENGTH, '好友码应为 8 位')
+  .regex(/^[A-Za-z0-9]+$/, '好友码格式不正确')
+
+export const friendRequestSchema = z.object({
+  friendCode: friendCodeSchema,
+})
+
+export const friendRespondSchema = z.object({
+  requestId: z.string().min(1).max(64),
+  accept: z.boolean(),
+})
+
+export const settingsSchema = z
+  .object({
+    invisible: z.boolean().optional(),
+    allowFriendJoin: z.boolean().optional(),
+  })
+  .refine((value) => value.invisible !== undefined || value.allowFriendJoin !== undefined, {
+    message: '至少需要修改一项设置',
+  })
+
+export const blockUserSchema = z.object({
+  userId: z.string().min(1).max(64),
+})
+
+export const lobbyJoinSchema = z.union([
+  z.object({ option: z.literal('living-auto') }),
+  z.object({ option: z.literal('living-specific'), roomId: z.string().min(1).max(32) }),
+  z.object({ option: z.literal('bedroom-empty') }),
+  z.object({ option: z.literal('bedroom-friend'), friendId: z.string().min(1).max(64) }),
+])
+
+const joinBase = {
+  v: z.literal(WS_PROTOCOL_VERSION),
+  t: z.literal('lobby.join'),
+}
+
+export const clientMessageSchema = z.union([
+  z.object({ ...joinBase, option: z.literal('living-auto') }),
+  z.object({
+    ...joinBase,
+    option: z.literal('living-specific'),
+    roomId: z.string().min(1).max(32),
+  }),
+  z.object({ ...joinBase, option: z.literal('bedroom-empty') }),
+  z.object({
+    ...joinBase,
+    option: z.literal('bedroom-friend'),
+    friendId: z.string().min(1).max(64),
+  }),
+  z.object({ v: z.literal(WS_PROTOCOL_VERSION), t: z.literal('room.leave') }),
+  z.object({
+    v: z.literal(WS_PROTOCOL_VERSION),
+    t: z.literal('chat.send'),
+    text: z.string().trim().min(1, '消息不能为空').max(CHAT_MAX_LENGTH, '消息过长'),
+  }),
+])
+
+export type ClientMessage = z.infer<typeof clientMessageSchema>
+export type LobbyJoin = z.infer<typeof lobbyJoinSchema>

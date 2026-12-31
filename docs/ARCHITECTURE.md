@@ -1,6 +1,6 @@
 # 架构设计（草案）
 
-版本：v0.3（2026-12-31；加入多人房间、官服账号/好友与资源签发方向）
+版本：v0.4（2026-12-31；加入多人房间、官服账号/好友与资源签发方向；补充首版服务端实现状态）
 适用范围：P2 MVP；所有结论需经 P1 spike 验证后更新。
 
 ## 1. 系统总览
@@ -88,14 +88,25 @@ Live2D 合成流程：
 - `chat_messages`：房间聊天记录（保留策略可配置）。
 - `reports` / `blocks`：举报、屏蔽、封禁。
 
-### 3.3 大厅、账号与好友（方向已确认，未实现）
+### 3.3 大厅、账号与好友（方向已确认，首版已实现内存版）
 
 - 官服默认使用本地账号，账号和好友只在该官服逻辑服务器内生效；社区服可启用同一套模块，也可关闭，不共享官服账号或好友关系。
-- 官服房间分客厅（12 人）与卧室（6 人），配置上限为客厅 50 / 卧室 200，可调小，首发实际数量另行确认。客厅自动匹配人数最多的未满房间，也可指定编号；卧室只自动匹配空房，已占用卧室只能通过好友当前所在卧室进入；无空卧室时只能找好友卧室或去客厅。房间按需实例化，匹配与权限由服务端原子校验。
-- 首版官服使用邮箱 + 密码（Argon2id）、服务端会话、好友码、Redis presence 与 WebSocket 推送；房间内聊天、屏蔽与举报沿用现有模块。完整规则、接口与容量假设见 [MULTIPLAYER.md](MULTIPLAYER.md)。
+- 官服房间分客厅（12 人）与卧室（6 人），配置上限为客厅 50 / 卧室 200，可调小；首发 3 客厅 / 12 卧室已确认。客厅自动匹配人数最多的未满房间，也可指定编号；卧室只自动匹配空房，已占用卧室只能通过好友当前所在卧室进入；无空卧室时只能找好友卧室或去客厅。匹配与权限由服务端校验。
+- 目标形态使用邮箱 + 密码（Argon2id）、服务端会话、好友码、Redis presence 与 WebSocket 推送；房间内聊天、屏蔽与举报沿用现有模块。完整规则、接口与容量假设见 [MULTIPLAYER.md](MULTIPLAYER.md)。首版已落地的范围见 3.4，当前 presence/会话/好友均为进程内存储。
 - 官方房间背景由官方客户端构建内置，服务器只下发场景键；社区服可以使用自己的背景包，房间不接收背景上传。
 
+### 3.4 首版服务端实现（2026-12-31，进程内存储）
+
+- 代码位于 `apps/server/`，共享协议类型与 zod schema 位于 `packages/protocol/`；使用 Fastify 5、`@fastify/cookie`、`@fastify/websocket`、MessagePack、Argon2id 与 zod。运行和接口说明见 [apps/server/README.md](../apps/server/README.md)。
+- HTTP：`/api/health`、注册/登录/登出/当前会话、`/api/lobby`、设置修改、好友请求/应答/删除、拉黑列表与操作。错误统一为 `{ error: { code, message } }`。
+- WebSocket `/ws`：通过会话 Cookie 在升级前鉴权；客户端发 `lobby.join`（客厅自动/指定编号、卧室空房/好友卧室）、`room.leave`、`chat.send`；服务端发 `lobby.snapshot`、`room.joined`、`room.members`、`room.left`、`chat.message`、`error`。同一账号只保留一条连接；聊天上限 300 字并有基础频率限制。
+- 房间池：默认 3 个客厅（12 人）+ 12 个卧室（6 人），上限 50 / 200；房间 ID 为 `living-01`、`bedroom-001` 等，场景键暂按预览场景循环分配。好友卧室必须校验好友关系、可见性、允许加入和容量。
+- 配置：`LHS_HOST`、`LHS_PORT` / `PORT`、`LHS_LIVING_ROOMS`、`LHS_BEDROOM_ROOMS`、`LHS_SECURE_COOKIE`。session、好友、在线状态、房间占用与聊天状态全部在进程内存中，重启即丢失；暂无 PostgreSQL/Redis、邮箱验证与密码找回、登录/好友码限流、LiveKit token/语音、20 Hz 状态同步、Web 客户端接入与 CORS。
+- 自动化测试：Node test runner + tsx，当前 13 项（认证、好友、房间/WS），通过 `pnpm test` 运行。
+
 ## 4. 实时协议
+
+> 本节是目标房间状态同步协议，尚未实现；首版实际的账号、大厅、加入房间与聊天事件见 3.4 与 [apps/server/README.md](../apps/server/README.md)（首版没有 `seq`、20 Hz 状态或 LiveKit 事件）。
 
 消息信封：`{ "v": 0, "t": "事件名", "seq": 123, ... }`；WebSocket 二进制用 msgpack，zod 校验。
 
