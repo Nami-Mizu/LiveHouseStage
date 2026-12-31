@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { AVATAR_EXPRESSIONS } from '../avatar'
+import { AVATAR_EXPRESSIONS, AVATAR_MOTIONS } from '../avatar'
 import type { ChatMessage } from '../chat'
 
 interface ChatPanelProps {
@@ -7,6 +7,7 @@ interface ChatPanelProps {
   messages: ChatMessage[]
   expressionId: string
   onExpressionSelect: (id: string) => void
+  onMotion: (id: string) => void
   onSend: (text: string) => void
   onClose: () => void
 }
@@ -16,6 +17,7 @@ export function ChatPanel({
   messages,
   expressionId,
   onExpressionSelect,
+  onMotion,
   onSend,
   onClose,
 }: ChatPanelProps) {
@@ -80,6 +82,25 @@ export function ChatPanel({
           ))}
         </fieldset>
       </div>
+
+      {AVATAR_MOTIONS.length > 0 ? (
+        <div className="expression-bar">
+          <span className="expression-label">化身动作</span>
+          <fieldset className="expression-options" aria-label="播放化身动作">
+            {AVATAR_MOTIONS.map((motion) => (
+              <button
+                key={motion.id}
+                type="button"
+                className="expression-chip"
+                data-motion={motion.id}
+                onClick={() => onMotion(motion.id)}
+              >
+                {motion.label}
+              </button>
+            ))}
+          </fieldset>
+        </div>
+      ) : null}
 
       <div className="chat-messages" ref={listRef} role="log" aria-live="polite">
         {messages.map((message) =>

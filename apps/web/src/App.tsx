@@ -4,7 +4,7 @@ import { type ChatMessage, INITIAL_MESSAGES } from './chat'
 import { ChatPanel } from './components/ChatPanel'
 import { ScenePicker } from './components/ScenePicker'
 import { DEFAULT_SCENE, type SceneDefinition } from './scenes'
-import { type StageSpeech, StageView } from './stage/StageView'
+import { type StageMotion, type StageSpeech, StageView } from './stage/StageView'
 
 function readInitialChatOpen(): boolean {
   return window.matchMedia('(min-width: 1040px)').matches
@@ -15,8 +15,10 @@ export default function App() {
   const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES)
   const [speech, setSpeech] = useState<StageSpeech | null>(null)
   const [expressionId, setExpressionId] = useState(DEFAULT_EXPRESSION_ID)
+  const [motion, setMotion] = useState<StageMotion | null>(null)
   const [chatOpen, setChatOpen] = useState(readInitialChatOpen)
   const speechSequence = useRef(0)
+  const motionSequence = useRef(0)
 
   const handleSceneSelect = (nextScene: SceneDefinition) => {
     setScene(nextScene)
@@ -28,9 +30,14 @@ export default function App() {
     setSpeech({ id, text })
   }
 
+  const handleMotion = (id: string) => {
+    const sequence = ++motionSequence.current
+    setMotion({ id, sequence })
+  }
+
   return (
     <main className="app" data-room-scene={scene.id}>
-      <StageView scene={scene} speech={speech} expressionId={expressionId} />
+      <StageView scene={scene} speech={speech} expressionId={expressionId} motion={motion} />
       <div className="stage-vignette" aria-hidden="true" />
 
       <header className="topbar">
@@ -94,6 +101,7 @@ export default function App() {
           messages={messages}
           expressionId={expressionId}
           onExpressionSelect={setExpressionId}
+          onMotion={handleMotion}
           onSend={handleSend}
           onClose={() => setChatOpen(false)}
         />

@@ -1,8 +1,10 @@
 /**
- * Copies the purchased local artwork into the web app's public folder.
+ * Prepares local runtime assets for the web app.
  *
- * The original files stay outside the repository (workspace root / asset) and the
- * copies are gitignored: they are used for local preview only, not redistributed.
+ * - Purchased backgrounds are copied from the local `asset` folder (never committed).
+ * - The active Live2D avatar is built from its configured source: either the public
+ *   `content/avatars` tree or a local-only `asset` model. Runtime output (renamed ASCII
+ *   files plus a generated model3.json) is gitignored.
  */
 
 import { existsSync } from 'node:fs'
@@ -28,6 +30,11 @@ const assets = {
   'livingroom_night.mp4': 'study-night.mp4',
 }
 
+/** @param {string} value */
+function isSafeId(value) {
+  return /^[a-zA-Z0-9_-]+$/.test(value)
+}
+
 /**
  * Copies a file unless the target already has the same size and is at least as new.
  * Returns whether a copy happened.
@@ -48,6 +55,11 @@ async function copyIfChanged(source, target, label) {
 }
 
 async function syncBackgrounds() {
+  if (!existsSync(sourceDir)) {
+    console.warn(`[assets] background folder not found: ${sourceDir} (backgrounds skipped)`)
+    return { copied: 0, skipped: 0 }
+  }
+
   await mkdir(targetDir, { recursive: true })
   let copied = 0
   let skipped = 0
@@ -71,16 +83,24 @@ async function syncBackgrounds() {
 }
 
 /**
- * Builds a committed-source-free runtime model wrapper:
+ * Builds the runtime model wrapper from the active avatar configuration:
  * - renames files to ASCII paths so URLs stay stable
- * - adds the idle motion and a curated expression set that the original model3.json lacks
- * - leaves textures, moc, physics and the purchased model itself out of git
+ * - adds the idle motion (if configured), action motions and curated expressions
+ * - leaves the source model itself untouched
  */
 async function syncAvatar() {
   const config = JSON.parse(await readFile(avatarConfigPath, 'utf8'))
-  const settingsPath = path.join(sourceDir, config.source)
+  if (!config.source) {
+    console.warn('[assets] avatar source is not configured (avatar stays on fallback)')
+    return { copied: 0, skipped: 0 }
+  }
+
+  const settingsPath =
+    config.sourceBase === 'repo'
+      ? path.join(repoRoot, config.source)
+      : path.join(sourceDir, config.source)
   if (!existsSync(settingsPath)) {
-    console.warn(`[assets] live2d model missing: ${config.source} (avatar stays on fallback)`)
+    console.warn(`[assets] live2d model missing: ${settingsPath} (avatar stays on fallback)`)
     return { copied: 0, skipped: 0 }
   }
 
@@ -150,9 +170,68 @@ async function syncAvatar() {
     fileReferences.DisplayInfo = 'cdi3.json'
   }
 
+  const motions = {}
+
+  if (config.idleMotion) {
+    const idleSource = path.join(sourceModelDir, config.idleMotion)
+    if (existsSync(idleSource)) {
+      count(
+        await copyIfChanged(
+          idleSource,
+          path.join(targetModelDir, 'motions', 'idle.motion3.json'),
+          config.idleMotion,
+        ),
+      )
+      motions.Idle = [
+        {
+          File: 'motions/idle.motion3.json',
+          FadeInTime: 0.8,
+          FadeOutTime: 0.8,
+        },
+      ]
+    } else {
+      console.warn(`[assets] idle motion missing: ${config.idleMotion}`)
+    }
+  }
+
+  for (const motion of config.motions ?? []) {
+    if (!motion.id || !motion.file || !isSafeId(motion.id)) {
+      console.warn(`[assets] invalid motion: ${JSON.stringify(motion)} (skipped)`)
+      continue
+    }
+    const motionSource = path.join(sourceModelDir, motion.file)
+    if (!existsSync(motionSource)) {
+      console.warn(`[assets] missing motion: ${motion.file} (skipped ${motion.id})`)
+      continue
+    }
+    const targetName = `${motion.id}.motion3.json`
+    count(
+      await copyIfChanged(
+        motionSource,
+        path.join(targetModelDir, 'motions', targetName),
+        motion.file,
+      ),
+    )
+    motions[motion.id] = [
+      {
+        File: `motions/${targetName}`,
+        FadeInTime: 0.4,
+        FadeOutTime: 0.7,
+      },
+    ]
+  }
+
+  if (Object.keys(motions).length > 0) {
+    fileReferences.Motions = motions
+  }
+
   const expressions = []
-  for (const expression of config.expressions) {
+  for (const expression of config.expressions ?? []) {
     if (!expression.file) {
+      continue
+    }
+    if (!isSafeId(expression.id)) {
+      console.warn(`[assets] invalid expression id: ${expression.id} (skipped)`)
       continue
     }
     const source = path.join(sourceModelDir, expression.file)
@@ -171,30 +250,6 @@ async function syncAvatar() {
       Name: expression.id,
       File: `expressions/${expression.id}.exp3.json`,
     })
-  }
-
-  if (config.idleMotion) {
-    const idleSource = path.join(sourceModelDir, config.idleMotion)
-    if (existsSync(idleSource)) {
-      count(
-        await copyIfChanged(
-          idleSource,
-          path.join(targetModelDir, 'motions', 'idle.motion3.json'),
-          config.idleMotion,
-        ),
-      )
-      fileReferences.Motions = {
-        Idle: [
-          {
-            File: 'motions/idle.motion3.json',
-            FadeInTime: 0.8,
-            FadeOutTime: 0.8,
-          },
-        ],
-      }
-    } else {
-      console.warn(`[assets] idle motion missing: ${config.idleMotion}`)
-    }
   }
 
   if (expressions.length > 0) {
@@ -218,14 +273,8 @@ async function syncAvatar() {
   return { copied, skipped }
 }
 
-if (!existsSync(sourceDir)) {
-  console.error(`[assets] source folder not found: ${sourceDir}`)
-  console.error('[assets] pass LHS_ASSET_DIR=/path/to/asset when the folder lives elsewhere.')
-  process.exitCode = 1
-} else {
-  const backgrounds = await syncBackgrounds()
-  const avatar = await syncAvatar()
-  console.log(
-    `[assets] copied ${backgrounds.copied + avatar.copied}, unchanged ${backgrounds.skipped + avatar.skipped}, target: ${path.join(webRoot, 'public')}`,
-  )
-}
+const backgrounds = await syncBackgrounds()
+const avatar = await syncAvatar()
+console.log(
+  `[assets] copied ${backgrounds.copied + avatar.copied}, unchanged ${backgrounds.skipped + avatar.skipped}, target: ${path.join(webRoot, 'public')}`,
+)

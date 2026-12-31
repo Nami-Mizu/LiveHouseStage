@@ -16,6 +16,8 @@ coverage/
 .DS_Store
 Thumbs.db
 
-# Purchased artwork: synced locally with `pnpm assets:sync`, never committed.
+# Runtime outputs of scripts/sync-assets.mjs.
+# Purchased backgrounds stay local-only; generated Live2D runtime copies are derived from
+# the committed source under content/avatars/ and are never committed.
 apps/web/public/media/
 apps/web/public/models/

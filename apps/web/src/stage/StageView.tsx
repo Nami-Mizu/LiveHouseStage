@@ -7,13 +7,19 @@ export interface StageSpeech {
   text: string
 }
 
+export interface StageMotion {
+  id: string
+  sequence: number
+}
+
 interface StageViewProps {
   scene: SceneDefinition
   speech: StageSpeech | null
   expressionId: string
+  motion: StageMotion | null
 }
 
-export function StageView({ scene, speech, expressionId }: StageViewProps) {
+export function StageView({ scene, speech, expressionId, motion }: StageViewProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const [engine, setEngine] = useState<StageEngine | null>(null)
   const [avatarKind, setAvatarKind] = useState<StageEngine['avatarKind']>(null)
@@ -93,6 +99,12 @@ export function StageView({ scene, speech, expressionId }: StageViewProps) {
       void engine.setExpression(expressionId).catch(() => undefined)
     }
   }, [engine, expressionId])
+
+  useEffect(() => {
+    if (engine && motion) {
+      void engine.playMotion(motion.id).catch(() => undefined)
+    }
+  }, [engine, motion])
 
   const avatarLabel = avatarKind === 'live2d' ? 'Live2D 化身' : '化身'
 

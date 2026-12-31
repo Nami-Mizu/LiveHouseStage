@@ -8,6 +8,7 @@
       "!**/public/media",
       "!**/public/models",
       "!**/public/vendor",
+      "!**/content/avatars",
       "!**/*.md"
     ]
   },

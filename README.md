@@ -4,7 +4,7 @@
 
 仓库：<https://github.com/Nami-Mizu/LiveHouseStage>
 
-> 当前阶段：P1 技术验证 · 前端骨架可本地运行；Live2D 测试模型已接入；用户协议、模型签发与水印方案已整理为草案；服务端与语音尚未接入。
+> 当前阶段：P1 技术验证 · 前端骨架可本地运行；公开默认 Live2D 化身「若叶温水」已接入；用户协议、模型签发与水印方案已整理为草案；服务端与语音尚未接入。
 
 ## 已定方向
 
@@ -13,20 +13,22 @@
 - **客户端**：Web 为主；PC 客户端用 Electron 套壳。桌面端支持 Windows / Linux，macOS 暂不做（Web 版在 macOS 浏览器仍可用）。
 - **服务端**：只做鉴权、房间状态中转、文字聊天和 WebRTC 信令，不做渲染；官服跑在公网 Ubuntu 上，并提供一键自托管脚本（P2），方便他人开非商业社区服。
 - **聊天**：语音与文字都做；文字气泡、贴纸等主题资产支持自定义。
-- **许可证**：代码 PolyForm Noncommercial 1.0.0，内容 CC-BY-NC-SA 4.0（已定，见 [LICENSING.md](docs/LICENSING.md)）。
+- **许可证**：代码 PolyForm Noncommercial 1.0.0，内容 CC-BY-NC-SA 4.0（默认化身等单独许可除外；已定，见 [LICENSING.md](docs/LICENSING.md)）。
 
 ## 当前骨架
 
-已用本地素材搭起第一版可运行的 Web 骨架，并接入 Live2D 测试模型：
+已用本地素材搭起第一版可运行的 Web 骨架，并接入项目公开的默认 Live2D 化身「若叶温水」：
 
 - **场景**：现代公寓 5 张 4K 静帧（白昼 / 黄昏 / 深夜 / 小夜灯 / 顶灯），窗边书房 3 段 1080p 循环视频（白昼 / 午后 / 夜晚）。
 - **舞台**：PixiJS 铺满视口；背景轻微视差；点击地面可行走；鼠标移动带动视角。
-- **化身**：已接入测试模型「大肥鱼」：待机动作、8 个表情切换（默认 / 脸红 / 爱心眼 / 圈圈眼 / 流冷汗 / 流泪 / ＞＜ / 黑框眼镜）、朝向翻转、按脚底位置缩放与柔和阴影；模型或 Live2D 运行时加载失败时回退到 SVG 占位。
+- **化身**：公开默认模型「若叶温水」：表情切换（默认 / 脸红 / 星星眼 / 阴郁 / 吃 / 光环）、挥手动作、朝向翻转、按脚底位置缩放与柔和阴影；模型或 Live2D 运行时加载失败时回退到 SVG 占位。模型当前没有循环待机动作。
 - **Live2D 运行时**：[untitled-pixi-live2d-engine](https://github.com/Untitled-Story/untitled-pixi-live2d-engine) 1.5.3 接入 PixiJS 8 原生渲染管线，官方 Cubism Core 5.1 随仓库提供；许可声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 - **聊天**：右侧本地聊天面板；发消息会同时在化身头顶显示文字气泡；默认不连接服务器。
 - **布局**：桌面与窄屏均有基础适配。
 
-> 背景图 / 视频与 Live2D 测试模型均为购买素材，只放本地 `apps/web/public/media/`、`apps/web/public/models/`（已 gitignore），不随仓库分发，也不在仓库许可证覆盖范围内。模型目录由 `avatar.config.json` 描述，并通过 `pnpm assets:sync` 生成。
+> **默认化身**：`content/avatars/ruoyewenshui/` 随仓库公开，采用[自定义有限许可](content/avatars/ruoyewenshui/LICENSE.md)，不适用 content 的 CC-BY-NC-SA 4.0；禁止单独再分发模型文件。运行时目录由 `pnpm assets:sync` 从源文件生成到 `apps/web/public/models/`（已 gitignore）。
+>
+> **预览背景**：背景图 / 视频为购买的本地素材，只放本地 `apps/web/public/media/`（已 gitignore），不随仓库分发；其公开分发授权仍待核对，当前不在仓库许可证覆盖范围内。此前用于测试的「大肥鱼」模型也只保存在本地，不入库。
 
 ## 协议与防滥用（草案）
 
@@ -34,7 +36,7 @@
 
 - [法务文件索引](docs/legal/README.md)
 - [用户协议](docs/legal/USER_AGREEMENT.md) · [创作者上传与授权协议](docs/legal/CREATOR_AGREEMENT.md) · [隐私政策](docs/legal/PRIVACY_POLICY.md) · [多人模式风险告知](docs/legal/MULTIPLAYER_RISK_NOTICE.md)
-- [初始化身授权清单](docs/legal/INITIAL_AVATAR_RIGHTS_CHECKLIST.md)：物色画师/模型师时的授权谈判工具。
+- [初始化身授权清单](docs/legal/INITIAL_AVATAR_RIGHTS_CHECKLIST.md)：归档当前自有模型的权利文件、或后续物色额外默认模型时的授权谈判工具。
 - [模型签发与水印方案](docs/WATERMARKING.md)：`copyId` 签发日志、不可见纹理水印、检测与证据流程的分阶段设计。
 
 原则是：默认不允许模型二次分发；模型进入多人房间时必须向用户和上传者显著告知客户端提取风险；对用户不可见但已在协议中告知的水印只作为追责线索，不替代法律授权。
@@ -49,12 +51,12 @@ TypeScript 全栈 · Node.js 26 LTS · pnpm workspace · React + Vite + PixiJS +
 
 ```bash
 pnpm install
-pnpm assets:sync   # 从 ../asset 同步背景素材与 Live2D 测试模型；也可用 LHS_ASSET_DIR 指定目录
-pnpm dev           # http://127.0.0.1:5173
+pnpm dev           # 自动同步运行时素材并启动 http://127.0.0.1:5173
 ```
 
-- 未同步素材时页面仍可打开：背景退化为渐变，Live2D 退化为 SVG 占位化身。
-- 素材不随仓库分发；其他开发者需自备同名素材（或用 `LHS_ASSET_DIR` 指定位置）。背景映射在 `apps/web/src/scenes.ts` 与 `scripts/sync-assets.mjs`，Live2D 模型源路径与表情映射在 `apps/web/avatar.config.json`。
+- `pnpm dev` 与 `pnpm build` 会先运行 `pnpm assets:sync`。`assets:sync` 从 `../asset`（可用 `LHS_ASSET_DIR` 覆盖）复制背景素材，并把默认化身源文件转换为 ASCII 运行时路径；生成物写入已 gitignore 的 `apps/web/public/`。
+- 背景素材不随仓库分发；缺失时页面仍可打开，背景退化为渐变。默认化身源文件随仓库提供；其运行时生成或加载失败时回退 SVG 占位。
+- 背景映射在 `apps/web/src/scenes.ts` 与 `scripts/sync-assets.mjs`；默认化身映射在 `apps/web/avatar.config.json`，源文件位于 `content/avatars/ruoyewenshui/`。
 - 校验：`pnpm typecheck`、`pnpm lint`、`pnpm build`。
 
 ## 仓库结构
@@ -68,6 +70,7 @@ apps/server/                Node 中转服务（规划）
 packages/protocol/          前后端共享协议与 schema（规划）
 packages/world-format/      2.5D 世界包、气泡主题格式与校验（规划）
 packages/avatar-runtime/    化身运行时接口 + Live2D 实现（规划）
+content/avatars/            公开默认 Live2D 化身源文件（单独许可）
 content/worlds/             官方示例世界（规划）
 content/bubble-themes/      官方示例气泡主题（规划）
 deploy/                     官服 Docker Compose、Nginx 等部署文件（规划）
@@ -87,8 +90,9 @@ deploy/                     官服 Docker Compose、Nginx 等部署文件（规�
 ## 下一步
 
 - 把当前预览场景收进 `world.json`：分层视差、前景遮挡、世界包校验。
-- 推进 Live2D 原型：口型 / 眨眼 / 物理回归、16 个化身同屏性能压测，并把运行时抽取到 `packages/avatar-runtime`。
+- 补全 Live2D 原型：默认化身的待机动作、口型 / 眨眼 / 物理回归、16 个化身同屏性能压测，并把运行时抽取到 `packages/avatar-runtime`。
 - 最小 Fastify + WebSocket 房间服务，把本地聊天换成多人同步。
 - 其余 P1 验证：语音、面捕、Electron 壳、气泡主题。
 - 协议与技术草案定稿：补充运营者信息与保存期限，律师审阅法务文本；服务端上线前实现 `copyId` 签发记录、签名 manifest 与独立的风险告知确认。
-- 物色并签下第一个初始/默认化身：先按[初始化身授权清单](docs/legal/INITIAL_AVATAR_RIGHTS_CHECKLIST.md)确认授权范围，再上线到官方服务。
+- 核对背景素材的公开分发授权：确认原购买条款是否允许公开原始图片 / 视频；在取得明确许可前保持本地使用。加密传输不改变著作权授权。
+- 归档默认化身「若叶温水」的原始权利文件与署名约定；如需更多初始/默认化身，再按[初始/默认化身授权清单](docs/legal/INITIAL_AVATAR_RIGHTS_CHECKLIST.md)物色。

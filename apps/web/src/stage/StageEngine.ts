@@ -10,7 +10,13 @@ import {
   type Ticker,
 } from 'pixi.js'
 import { configureCubismSDK, Live2DModel, Live2DPlugin } from 'untitled-pixi-live2d-engine/cubism'
-import { AVATAR_MODEL_URL, AVATAR_NAME, DEFAULT_EXPRESSION_ID } from '../avatar'
+import {
+  AVATAR_HAS_IDLE_MOTION,
+  AVATAR_MODEL_URL,
+  AVATAR_MOTIONS,
+  AVATAR_NAME,
+  DEFAULT_EXPRESSION_ID,
+} from '../avatar'
 import type { SceneDefinition } from '../scenes'
 
 const FONT =
@@ -288,6 +294,31 @@ export class StageEngine {
     await this.applyExpression(id)
   }
 
+  async playMotion(id: string): Promise<void> {
+    if (this.destroyed || !this.initialized) {
+      return
+    }
+
+    const visual = this.avatar?.visual
+    if (visual?.kind !== 'live2d') {
+      return
+    }
+
+    if (!AVATAR_MOTIONS.some((motion) => motion.id === id)) {
+      console.warn(`[stage] 未知动作：${id}`)
+      return
+    }
+
+    try {
+      const played = await visual.model.motion(id, 0, 3, { loop: false })
+      if (!played) {
+        console.warn(`[stage] 动作未能启动：${id}`)
+      }
+    } catch (error) {
+      console.warn(`[stage] 动作启动失败：${id}`, error)
+    }
+  }
+
   private async applyExpression(id: string): Promise<void> {
     if (this.destroyed) {
       return
@@ -448,10 +479,12 @@ export class StageEngine {
           textures: model.textures.length,
         })
       }
-      try {
-        await model.motion('Idle', 0, 1, { loop: true })
-      } catch (error) {
-        console.warn('[stage] 空闲动作启动失败。', error)
+      if (AVATAR_HAS_IDLE_MOTION) {
+        try {
+          await model.motion('Idle', 0, 1, { loop: true })
+        } catch (error) {
+          console.warn('[stage] 空闲动作启动失败。', error)
+        }
       }
       if (this.expressionId !== DEFAULT_EXPRESSION_ID) {
         await this.applyExpression(this.expressionId)

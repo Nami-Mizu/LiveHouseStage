@@ -6,3 +6,7 @@ Required Notice: Copyright (c) 2026 Nami-Mizu (https://github.com/Nami-Mizu)
 Third-party components are listed in THIRD_PARTY_NOTICES.md. They remain under their
 original licenses and are not covered by the license above; in particular, the Live2D
 Cubism Core is redistributable code under Live2D Inc.'s proprietary license.
+
+The default Live2D avatar in content/avatars/ruoyewenshui/ is project-owned and is
+licensed separately under content/avatars/ruoyewenshui/LICENSE.md. It is not covered
+by the content license (CC-BY-NC-SA 4.0).

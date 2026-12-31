@@ -26,6 +26,10 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-## 测试模型
+## 本地测试模型
 
-当前 Live2D 测试模型「大肥鱼」为购买素材，仅保存在本地 `asset/l2d/` 及其 gitignored 的 `apps/web/public/models/` 目录中，不随本仓库分发，也不属于本项目任何许可的授权范围。
+此前用于验证的 Live2D 测试模型「大肥鱼」为购买素材，仅保存在本地 `asset/l2d/` 及其 gitignored 的 `apps/web/public/models/` 目录中，不随本仓库分发，也不属于本项目任何许可的授权范围。
+
+## 项目自有默认化身
+
+`content/avatars/ruoyewenshui/` 是项目维护者公开的默认 Live2D 化身「若叶温水」，不属于第三方组件。该模型采用[单独的自定义有限许可](content/avatars/ruoyewenshui/LICENSE.md)，不适用 content 的 CC-BY-NC-SA 4.0，禁止单独再分发模型文件。

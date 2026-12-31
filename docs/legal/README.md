@@ -15,7 +15,7 @@
 | [CREATOR_AGREEMENT.md](CREATOR_AGREEMENT.md) | 面向模型、世界、气泡主题等上传者的授权协议 | 草案 |
 | [MULTIPLAYER_RISK_NOTICE.md](MULTIPLAYER_RISK_NOTICE.md) | 进入多人房间、上传模型前的显著风险告知与勾选文案 | 草案 |
 | [PRIVACY_POLICY.md](PRIVACY_POLICY.md) | 官方服务的隐私政策 | 草案 |
-| [INITIAL_AVATAR_RIGHTS_CHECKLIST.md](INITIAL_AVATAR_RIGHTS_CHECKLIST.md) | 物色初始/默认化身时与画师或模型师谈授权用的清单 | 谈判工具 |
+| [INITIAL_AVATAR_RIGHTS_CHECKLIST.md](INITIAL_AVATAR_RIGHTS_CHECKLIST.md) | 归档现有默认化身权利文件，或与画师/模型师谈额外默认模型授权用的清单 | 谈判工具 |
 | [../WATERMARKING.md](../WATERMARKING.md) | 模型签发、copyId、水印与检测的技术方案 | 设计草案 |
 
 尚未起草：社区准则、侵权通知与下架流程、社区服运营规范、付费/分成规则。

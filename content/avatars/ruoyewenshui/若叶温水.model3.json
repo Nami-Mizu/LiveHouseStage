@@ -1,0 +1,49 @@
+{
+	"Version": 3,
+	"FileReferences": {
+		"Moc": "若叶温水.moc3",
+		"Textures": [
+			"若叶温水.4096/texture_00.png"
+		],
+		"Physics": "若叶温水.physics3.json",
+		"DisplayInfo": "若叶温水.cdi3.json",
+		"Expressions": [
+			{
+				"Name": "脸红",
+				"File": "lianhong.exp3.json"
+			},
+			{
+				"Name": "星星眼",
+				"File": "xingxingyan.exp3.json"
+			},
+			{
+				"Name": "阴郁",
+				"File": "yinyu.exp3.json"
+			},
+			{
+				"Name": "吃",
+				"File": "chi.exp3.json"
+			},
+			{
+				"Name": "光环",
+				"File": "guanghuan.exp3.json"
+			}
+		]
+	},
+	"Groups": [
+		{
+			"Target": "Parameter",
+			"Name": "EyeBlink",
+			"Ids": [
+				"ParamEyeLOpen",
+				"ParamEyeROpen"
+			]
+		},
+		{
+			"Target": "Parameter",
+			"Name": "LipSync",
+			"Ids": []
+		}
+	],
+	"HitAreas": []
+}

@@ -48,7 +48,7 @@
 
 Live2D 合成流程：
 
-- **当前原型（2026-12-30 已验证）**：前端用 `untitled-pixi-live2d-engine` 1.5.3 把 `Live2DModel` 直接作为 PixiJS 8 显示对象加入舞台容器，官方 Cubism Core 5.1 提供运行时；模型根节点暂按脚底锚点与 y 深度缩放，表情通过 `model.expression(id)` 切换，待机动作由 `IDLE.motion3.json` 驱动。选择原因与风险见 [TECH_STACK.md](TECH_STACK.md) D1。
+- **当前原型（2026-12-31 更新）**：前端用 `untitled-pixi-live2d-engine` 1.5.3 把 `Live2DModel` 直接作为 PixiJS 8 显示对象加入舞台容器，官方 Cubism Core 5.1 提供运行时；模型根节点暂按脚底锚点与 y 深度缩放，表情通过 `model.expression(id)` 切换，动作通过 `Motions` 组按配置触发（当前默认化身「若叶温水」支持挥手，无 Idle 待机动作）。选择原因与风险见 [TECH_STACK.md](TECH_STACK.md) D1。
 - **待评估方案（离屏合成）**：每个化身拥有 `CubismModel` 与渲染器，在独立 WebGL 上下文/离屏帧缓冲中绘制，结果作为纹理更新到 Pixi Sprite；优点是可把渲染与场景解耦、便于前景遮挡。更新顺序为：参数（面捕/表情/口型/自动呼吸与眨眼）→ 物理 → 变形 → 渲染纹理 → Pixi 合成。
 - **尚未完成**：面捕与口型参数、自动呼吸/眨眼回归、分层前景遮挡、不可见暂停与远处降频；16 个化身同屏性能或前景遮挡需求确认后，再决定保留原生管线还是切回离屏方案。
 
