@@ -4,7 +4,7 @@
 
 仓库：<https://github.com/Nami-Mizu/LiveHouseStage>
 
-> 当前阶段：P1 技术验证 · Web 客户端已接入官服：账号/session、邮箱验证与密码找回、好友/在线状态、客厅/卧室房间池、房间成员与 WebSocket 聊天、昵称 24 小时限改、LiveKit 语音接入（需配置自托管 SFU）；同时提供个人中心/快捷操作页、同房间成员音量（本机）与浏览器本地通知。服务端已支持 PostgreSQL 持久化、Redis 限流、账号邮件与生产配置校验；Electron 套壳与生产部署脚本/模板已补齐（桌面壳已加载 Web 客户端验证；Electron 打包、Docker 全栈尚未实机验证）。公开默认 Live2D 化身「若叶温水」已接入；用户协议、模型签发与水印方案为草案；20 Hz 舞台位置/动作/表情同步与基于 LiveKit 的空间音频已完成双客户端本地回归，尚无 `seq`、速度校验或断线状态恢复。客厅背景由合作画师 考拉Koala 提供，界面已署名；背景图以 AES-256-GCM 密文入库，由官服在登录后解密下发，并会按服务器时间在 day / night / midnight 三个光周期自动切换。个人中心「化身模型」可从服务端配置的自定义模型目录读取本地 Live2D 模型并一键切换（选择仅影响本机显示，模型文件不入库）。仓库根目录提供 `start.bat` / `start.ps1` / `start.sh` 一键启动脚本。
+> 当前阶段：P1 技术验证 · Web 客户端已接入官服：账号/session、邮箱验证与密码找回、好友/在线状态、客厅/卧室房间池、房间成员与 WebSocket 聊天、昵称 24 小时限改、LiveKit 语音接入（需配置自托管 SFU）；同时提供个人中心/快捷操作页、同房间成员音量（本机）与浏览器本地通知。服务端已支持 PostgreSQL 持久化、Redis 限流、账号邮件与生产配置校验；Electron 套壳与生产部署脚本/模板已补齐（打包版内置官服 `http://203.135.99.141`，登录页与设置页可切换服务器；桌面壳已加载 Web 客户端验证；Electron 打包、Docker 全栈尚未实机验证）。公开默认 Live2D 化身「若叶温水」已接入；用户协议、模型签发与水印方案为草案；20 Hz 舞台位置/动作/表情同步与基于 LiveKit 的空间音频已完成双客户端本地回归，尚无 `seq`、速度校验或断线状态恢复。客厅背景由合作画师 考拉Koala 提供，界面已署名；背景图以 AES-256-GCM 密文入库，由官服在登录后解密下发，并会按服务器时间在 day / night / midnight 三个光周期自动切换。个人中心「化身模型」可从服务端配置的自定义模型目录读取本地 Live2D 模型并一键切换（选择仅影响本机显示，模型文件不入库）。仓库根目录提供 `start.bat` / `start.ps1` / `start.sh` 一键启动脚本。
 
 ## 已定方向
 
@@ -88,7 +88,7 @@ pnpm dev:server     # 另开终端：Fastify + WebSocket，默认 http://127.0.0
 - 仓库已有 4 张客厅 + 5 张卧室的加密背景；服务端在登录后经 `/api/backgrounds/:filename` 解密下发，缺密钥或素材不可用时页面回退渐变。默认化身源文件随仓库提供，运行时生成或加载失败时回退 SVG 占位。
 - 背景映射在 `apps/web/src/scenes.ts` 与 `scripts/encrypt-backgrounds.mjs`；默认化身映射在 `apps/web/avatar.config.json`，源文件位于 `content/avatars/ruoyewenshui/`，自定义模型目录位于 `content/avatars/custom/`（目录说明见 [content/avatars/custom/README.md](content/avatars/custom/README.md)），可用 `LHS_AVATAR_DIR` 覆盖。模型文件不入库；改动目录后可在个人中心「化身模型」点击刷新读取。
 - 服务端本地默认使用内存存储与内存限流，适合联调与自动化测试；配置 `DATABASE_URL`、`REDIS_URL` 后启用 PostgreSQL（启动时自动执行迁移）与 Redis，`NODE_ENV=production` 时强制要求数据库、Redis、`LHS_PUBLIC_URL` 和 `LHS_SMTP_URL`。邮箱验证/重置邮件在未配置 SMTP 时输出到服务端日志。默认 3 个客厅 / 12 个卧室，可用 `LHS_LIVING_ROOMS`、`LHS_BEDROOM_ROOMS` 调整（上限 50 / 200），`LHS_PORT` 覆盖端口，生产环境默认启用 Secure Cookie。Web 开发服务器把 `/api`、`/ws` 代理到 8787，浏览器打开 `http://127.0.0.1:5173` 即可注册/登录官服。启用语音时按 [apps/server/README.md](apps/server/README.md) 配置 `LIVEKIT_URL`、`LIVEKIT_API_KEY`、`LIVEKIT_API_SECRET` 并部署 LiveKit SFU；未配置时界面会显示语音不可用。
-- Electron 桌面壳：最简单的方式是用上述一键脚本同时启动三端；手动方式是先启动 Web，再在另一终端运行 `pnpm dev:desktop`。桌面端默认加载 `http://127.0.0.1:5173`，可用 `LHS_DESKTOP_WEB_URL` 或界面切换服务器。详细命令、打包、当前未验证项与受限工作区下的启动排查见 [apps/desktop/README.md](apps/desktop/README.md)。
+- Electron 桌面壳：最简单的方式是用上述一键脚本同时启动三端；手动方式是先启动 Web，再在另一终端运行 `pnpm dev:desktop`。开发版默认加载 `http://127.0.0.1:5173`，打包版在没有任何覆盖时加载内置官服 `http://203.135.99.141`；`LHS_DESKTOP_WEB_URL` 可固定覆盖默认地址。登录页与个人中心「关于」中都提供「切换服务器」按钮：桌面端打开原生选择器，浏览器端打开地址弹窗，输入其他服务器的 IP 或 `http(s)` 地址即可切换并在新服务器重新登录。详细命令、优先级、打包、当前未验证项与受限工作区下的启动排查见 [apps/desktop/README.md](apps/desktop/README.md)。
 - 房间背景：服务器按当前小时（默认服务器本地时区，可用 `LHS_SCENE_TIMEZONE` 指定 IANA 时区）映射为 06:00–17:00 `day`、17:00–23:00 `night`、23:00–06:00 `midnight`。客厅使用 `livingroom-day` / `livingroom-night`，午夜在 `livingroom-midnight` 与 `livingroom-midnight-light` 间轮换；卧室使用 `modern-day` / `modern-dusk`，午夜在 `modern-midnight`、`modern-midnight-lamp`、`modern-midnight-ceiling` 间轮换。周期切换时服务端向房内发送 `room.scene`，并刷新大厅快照。
 - 校验：`pnpm typecheck`、`pnpm test`、`pnpm lint`、`pnpm build`。
 

@@ -37,6 +37,8 @@ sudo ./deploy/bootstrap.sh \
 | `public` | 公网官服 / 社区服 | 域名（DNS 指向本机） | Let's Encrypt 自动签发与续期 |
 | `local` | 本机 / 局域网测试 | localhost 或局域网 IP | 自签证书；localhost 可仅 HTTP |
 
+桌面客户端（打包版）没有任何覆盖时默认连接内置官服 `http://203.135.99.141`，开发版连接本地 Web；用户可在登录页或设置页切换服务器。若正式官服实际使用 HTTPS 域名或其他地址，需要在打包时设置 `LHS_DESKTOP_WEB_URL`，或更新 `apps/desktop/src/config.ts` 中的 `OFFICIAL_WEB_URL`，并确保客户端的 scheme/host 与部署证书一致。公网部署本身仍要求 HTTPS（否则麦克风与 Secure Cookie 不可用）。
+
 ## 2. 脚本流程
 
 `deploy/bootstrap.sh` 按以下顺序执行，任一步失败都立即停止并给出可执行的修复提示：

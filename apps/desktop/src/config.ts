@@ -8,11 +8,13 @@ export const APP_NAME = 'LiveHouseStage'
 export const WEB_URL_ENV = 'LHS_DESKTOP_WEB_URL'
 /** Vite dev server started by `pnpm dev` at the repository root. */
 export const DEV_WEB_URL = 'http://127.0.0.1:5173'
+/** Built-in official Web origin used by installed builds without an override. */
+export const OFFICIAL_WEB_URL = 'http://203.135.99.141'
 
 const SETTINGS_FILE = 'settings.json'
 const BUILD_CONFIG_FILE = 'build-config.json'
 
-export type WebConfigSource = 'env' | 'user' | 'build' | 'development-default'
+export type WebConfigSource = 'env' | 'user' | 'build' | 'development-default' | 'official-default'
 
 export interface WebConfig {
   origin: string
@@ -78,15 +80,15 @@ export function envWebUrl(): string | null {
 }
 
 /** Default used by the chooser when the user has not saved a choice. */
-export function defaultWebUrl(): string | null {
-  return loadBuildWebUrl() ?? (app.isPackaged ? null : DEV_WEB_URL)
+export function defaultWebUrl(): string {
+  return loadBuildWebUrl() ?? (app.isPackaged ? OFFICIAL_WEB_URL : DEV_WEB_URL)
 }
 
 /**
  * Resolution order: runtime env override > user's saved server > build-time URL
- * > Vite dev server (unpackaged only) > none (packaged app shows the chooser).
+ * > official server (packaged only) > Vite dev server (unpackaged only).
  */
-export function resolveWebConfig(): WebConfig | null {
+export function resolveWebConfig(): WebConfig {
   const env = envWebUrl()
   if (env !== null) return { origin: env, source: 'env' }
 
@@ -96,7 +98,7 @@ export function resolveWebConfig(): WebConfig | null {
   const build = loadBuildWebUrl()
   if (build !== null) return { origin: build, source: 'build' }
 
-  if (!app.isPackaged) return { origin: DEV_WEB_URL, source: 'development-default' }
+  if (app.isPackaged) return { origin: OFFICIAL_WEB_URL, source: 'official-default' }
 
-  return null
+  return { origin: DEV_WEB_URL, source: 'development-default' }
 }

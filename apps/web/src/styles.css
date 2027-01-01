@@ -1203,6 +1203,56 @@ img {
   text-decoration: underline;
 }
 
+.auth-server {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.server-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.server-switcher-copy {
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.server-switcher-label {
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.server-switcher-url {
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.72);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.server-switch-button {
+  flex: none;
+}
+
+.server-switcher-error {
+  flex-basis: 100%;
+}
+
+.server-switch-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 /* ---------- buttons ---------- */
 
 .primary-button {

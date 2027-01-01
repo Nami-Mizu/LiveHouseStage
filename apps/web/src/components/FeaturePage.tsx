@@ -17,6 +17,7 @@ import { LIVING_ROOM_ARTIST } from '../scenes'
 import type { VoiceController } from '../voice/useVoice'
 import { VOICE_VOLUME_MAX, VOICE_VOLUME_MIN } from '../voice/useVoice'
 import { PageShell } from './PageShell'
+import { ServerSwitcher } from './ServerSwitcher'
 
 export type FeatureTab = 'profile' | 'avatar' | 'voice' | 'notifications' | 'about'
 
@@ -1150,6 +1151,24 @@ export function FeaturePage({
 
           {activeTab === 'about' ? (
             <div className="feature-stack">
+              <section
+                className="feature-card settings-section"
+                aria-labelledby="feature-server-heading"
+              >
+                <div className="feature-card-heading">
+                  <div>
+                    <p className="feature-eyebrow">连接</p>
+                    <h3 id="feature-server-heading" className="settings-section-title">
+                      服务器
+                    </h3>
+                  </div>
+                </div>
+                <p className="settings-hint">
+                  当前页面连接的是下面这个服务器。切换后需要重新登录，账号与房间状态不会跟随。
+                </p>
+                <ServerSwitcher />
+              </section>
+
               <section
                 className="feature-card settings-section"
                 aria-labelledby="feature-about-heading"

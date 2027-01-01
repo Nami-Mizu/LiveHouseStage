@@ -23,13 +23,14 @@ import {
   WEB_URL_ENV,
   type WebConfig,
 } from './config'
-import { normalizeWebOrigin, parseHttpUrl } from './web-url'
+import { normalizeServerAddress, normalizeWebOrigin, parseHttpUrl } from './web-url'
 
 /**
  * The Web client is loaded directly from its own origin, so `/api` and `/ws`
  * stay same-origin and no API paths are rewritten. This process only wraps it:
- * the page is treated as untrusted web content (no Node.js, no preload, no
- * desktop API) and is limited to the one origin the user configured.
+ * the page is treated as untrusted web content (no Node.js, sandboxed) and gets
+ * only a tiny bridge that asks the main process to open the trusted chooser. It
+ * remains limited to the one origin the user configured.
  */
 
 let mainWindow: BrowserWindow | null = null
@@ -140,8 +141,8 @@ function createMainWindow(): void {
     title: APP_NAME,
     backgroundColor: '#111111',
     webPreferences: {
-      // No preload, no Node.js, sandboxed renderer, isolated context: the remote
-      // Web page gets no desktop API surface.
+      // The remote page gets no Node.js. Its only desktop API is the preload
+      // bridge, which can only open the trusted server chooser.
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -149,6 +150,7 @@ function createMainWindow(): void {
       allowRunningInsecureContent: false,
       webviewTag: false,
       devTools: !app.isPackaged,
+      preload: path.join(__dirname, 'desktop-preload.js'),
     },
   })
   mainWindow = win
@@ -249,13 +251,27 @@ function isChooserSender(event: IpcMainInvokeEvent): boolean {
   )
 }
 
+function isMainWindowSender(event: IpcMainInvokeEvent): boolean {
+  return (
+    mainWindow !== null &&
+    !mainWindow.isDestroyed() &&
+    event.sender === mainWindow.webContents &&
+    event.senderFrame === mainWindow.webContents.mainFrame
+  )
+}
+
 function registerIpc(): void {
+  ipcMain.handle('lhs:desktop:open-server-chooser', (event): void => {
+    if (!isMainWindowSender(event)) throw new Error('Unexpected request')
+    switchServer()
+  })
+
   ipcMain.handle('lhs:chooser:init', (event): ChooserInit => {
     if (!isChooserSender(event)) throw new Error('Unexpected request')
     const config = resolveWebConfig()
     return {
-      currentUrl: config?.origin ?? '',
-      defaultUrl: defaultWebUrl() ?? '',
+      currentUrl: config.origin,
+      defaultUrl: defaultWebUrl(),
       canCancel: chooserCanCancel,
     }
   })
@@ -264,16 +280,14 @@ function registerIpc(): void {
     if (!isChooserSender(event)) return { ok: false, error: 'Unexpected request.' }
 
     if (rawUrl === null) {
-      if (defaultWebUrl() === null) {
-        return { ok: false, error: 'No default server is configured. Enter a server address.' }
-      }
       clearUserWebUrl()
     } else if (typeof rawUrl === 'string') {
-      const origin = normalizeWebOrigin(rawUrl)
+      const origin = normalizeServerAddress(rawUrl)
       if (origin === null) {
         return {
           ok: false,
-          error: 'Enter a full http(s) server address, for example https://live.example.com.',
+          error:
+            'Enter a server IP or http(s) address, for example 192.168.1.20 or https://live.example.com.',
         }
       }
       try {
@@ -286,9 +300,6 @@ function registerIpc(): void {
     }
 
     const config = resolveWebConfig()
-    if (config === null) {
-      return { ok: false, error: 'No server is configured. Enter a server address.' }
-    }
     closeChooser()
     // Let the IPC reply reach the renderer before the window goes away.
     setImmediate(() => loadMain(config))
@@ -367,11 +378,6 @@ function bootstrap(): void {
   registerIpc()
 
   const config = resolveWebConfig()
-  if (config === null) {
-    // Packaged without a build-time URL: ask once on first run.
-    openChooser(false)
-    return
-  }
   loadMain(config)
 }
 

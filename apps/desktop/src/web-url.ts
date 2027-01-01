@@ -25,3 +25,15 @@ export function parseHttpUrl(value: unknown): URL | null {
 export function normalizeWebOrigin(value: unknown): string | null {
   return parseHttpUrl(value)?.origin ?? null
 }
+
+/**
+ * Accepts either a full http(s) URL or a bare server address such as
+ * "203.135.99.141" or "192.168.1.20:8787". Bare addresses default to http.
+ */
+export function normalizeServerAddress(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const input = value.trim()
+  if (input === '') return null
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? input : `http://${input}`
+  return normalizeWebOrigin(withScheme)
+}

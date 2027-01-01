@@ -115,19 +115,19 @@
       <h1>LiveHouseStage</h1>
       <p class="lead">Choose the server to open.</p>
       <form id="form" novalidate>
-        <label for="url">Server URL</label>
+        <label for="url">Server address</label>
         <input
           id="url"
           name="url"
-          type="url"
+          type="text"
           inputmode="url"
           autocomplete="off"
           spellcheck="false"
-          placeholder="https://live.example.com"
+          placeholder="192.168.1.20 or https://live.example.com"
         />
         <p class="hint">
-          Enter the full http:// or https:// address of the Web app. The desktop shell loads it
-          directly, so sign-in and voice use this server.
+          Enter a server IP (for example 192.168.1.20) or a full http:// or https:// address. The
+          desktop shell loads it directly, so sign-in and voice use this server.
         </p>
         <p id="default" class="hint" hidden></p>
         <p id="error" class="error" role="alert"></p>

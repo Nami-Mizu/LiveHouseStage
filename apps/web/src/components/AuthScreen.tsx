@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { useState } from 'react'
 import { api, getErrorMessage } from '../api'
 import { Brand } from './Brand'
+import { ServerSwitcher } from './ServerSwitcher'
 
 interface AuthScreenProps {
   notice?: string | null
@@ -197,6 +198,9 @@ export function AuthScreen({ notice, onAuthenticated }: AuthScreenProps) {
         ) : null}
 
         <p className="auth-note">官服账号与好友只在官服生效，社区服可以沿用这套系统或自行关闭。</p>
+        <div className="auth-server">
+          <ServerSwitcher />
+        </div>
       </section>
     </div>
   )

@@ -1,6 +1,5 @@
-// Preload for the local server-chooser window only. The remote Web client is
-// loaded in a separate BrowserWindow without any preload script, so it has no
-// Node.js or desktop API access.
+// Preload for the trusted local server-chooser window. The remote Web client
+// gets a separate, narrower bridge in desktop-preload.ts.
 import { contextBridge, ipcRenderer } from 'electron'
 import type { ChooserInit, ChooserSubmitResult } from './config'
 
