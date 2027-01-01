@@ -20,16 +20,18 @@ const healthUrl = `http://${healthHost}:${serverPort}/api/health`
 
 const helpText = `用法：node scripts/start.mjs [all|server|web|desktop ...]
 
-不传参数时启动全部（server + web + desktop）。
+直接运行本脚本且不传参数时启动全部（server + web + desktop）。
+通过根目录的 start.bat / start.ps1 / start.sh 启动且不传参数时，默认只启动 web。
 也可以只启动指定部分，例如：
   node scripts/start.mjs server
   node scripts/start.mjs server web
   node scripts/start.mjs desktop
+  node scripts/start.mjs all
 
 在项目根目录也可以运行：
-  start.bat            Windows 命令提示符
-  .\\start.ps1           Windows PowerShell
-  ./start.sh           Linux/macOS`
+  start.bat            Windows 命令提示符（默认 web）
+  .\\start.ps1           Windows PowerShell（默认 web）
+  ./start.sh           Linux/macOS（默认 web）`
 
 function fail(message) {
   throw new Error(message)

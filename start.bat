@@ -10,7 +10,12 @@ if errorlevel 1 (
   exit /b 1
 )
 
-node "scripts\start.mjs" %*
+if "%~1"=="" (
+  node "scripts\start.mjs" web
+) else (
+  node "scripts\start.mjs" %*
+)
+
 set "EXIT_CODE=%ERRORLEVEL%"
 if not "%EXIT_CODE%"=="0" (
   echo.

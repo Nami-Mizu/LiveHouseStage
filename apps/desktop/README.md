@@ -9,9 +9,9 @@ origin.
 
 ## Development
 
-For a local all-in-one launch (server, Web, and this shell in one terminal), run `start.bat`,
-`.\start.ps1`, or `./start.sh` from the repository root; see the root README for target options.
-The manual workflow is below.
+For a local all-in-one launch (server, Web, and this shell in one terminal), run `start.bat all`,
+`.\start.ps1 all`, or `./start.sh all` from the repository root; without arguments the wrappers start
+only the Web dev server. See the root README for target options. The manual workflow is below.
 
 Install dependencies once at the repository root (`pnpm install`), then start the Web dev server
 and the desktop shell in two terminals:

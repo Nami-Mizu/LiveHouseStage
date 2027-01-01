@@ -1,6 +1,6 @@
 # 多人模式：房间、账号与好友（设计与首版实现）
 
-状态：2027-01-01 房间规则与账号/好友范围已确认。首版服务端已实现账号/session、邮箱验证/密码找回、PostgreSQL 持久化（开发可回退内存）、Redis 限流、好友/presence（在线状态仍为内存）、房间池与匹配、WebSocket 加入/聊天、昵称 24 小时限改、LiveKit 语音 token，以及加密背景的登录后解密下发（见 [apps/server/README.md](../apps/server/README.md)）；Web 客户端已接入，本地 LiveKit SFU 双客户端语音与空间音频回归已通过。当前已加密入库 4 张客厅 + 5 张卧室背景（共 9 张）；房间背景已按服务器时间在 day / night / midnight 间切换并通过 44 项服务端测试，20 Hz 舞台位置/动作/表情同步已实现并通过双客户端本地回归；自定义化身模型只在本机设置页切换（不同步模型 ID，其他玩家仍看到默认模型）；真实多节点、LiveKit SFU 生产部署、`seq`/速度校验/断线恢复仍待实现；生产部署脚本/模板已提供但尚未实机验证。仓库根目录提供 `start.bat` / `start.ps1` / `start.sh` 一键本地启动服务端、Web 与桌面端。
+状态：2027-01-01 房间规则与账号/好友范围已确认。首版服务端已实现账号/session、邮箱验证/密码找回、PostgreSQL 持久化（开发可回退内存）、Redis 限流、好友/presence（在线状态仍为内存）、房间池与匹配、WebSocket 加入/聊天、昵称 24 小时限改、LiveKit 语音 token，以及加密背景的登录后解密下发（见 [apps/server/README.md](../apps/server/README.md)）；Web 客户端已接入，本地 LiveKit SFU 双客户端语音与空间音频回归已通过。当前已加密入库 4 张客厅 + 5 张卧室背景（共 9 张）；房间背景已按服务器时间在 day / night / midnight 间切换并通过 44 项服务端测试，20 Hz 舞台位置/动作/表情同步已实现并通过双客户端本地回归；自定义化身模型只在本机设置页切换（不同步模型 ID，其他玩家仍看到默认模型）；真实多节点、LiveKit SFU 生产部署、`seq`/速度校验/断线恢复仍待实现；生产部署脚本/模板已提供但尚未实机验证。仓库根目录提供 `start.bat` / `start.ps1` / `start.sh` 一键本地启动 Web（默认），也可通过 `all` / `server` / `web` / `desktop` 目标启动服务端与桌面端。
 范围：官服多房间、官服账号与好友。社区服可启用同一套本地模块，也可关闭。
 相关：[ARCHITECTURE.md](ARCHITECTURE.md) · [TODO.md](TODO.md) · [PRIVACY_POLICY.md](legal/PRIVACY_POLICY.md)
 

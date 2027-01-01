@@ -15,7 +15,11 @@ if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
   exit 1
 }
 
-& node (Join-Path $root 'scripts\start.mjs') @args
+$launcherArgs = @($args)
+if ($launcherArgs.Count -eq 0) {
+  $launcherArgs = @('web')
+}
+& node (Join-Path $root 'scripts\start.mjs') @launcherArgs
 $code = $LASTEXITCODE
 if ($code -ne 0 -and $Host.Name -eq 'ConsoleHost') {
   Write-Host ''

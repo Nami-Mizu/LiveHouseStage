@@ -95,7 +95,7 @@
 ### 基础工程
 
 - [~] pnpm monorepo：apps/web、apps/server、apps/desktop、packages/protocol 已创建；packages/world-format、packages/avatar-runtime 待建
-- [x] 本地一键启动：`start.bat` / `start.ps1` / `start.sh` 调用 `scripts/start.mjs`，同时启动服务端、Web 与桌面端（可传 server/web/desktop 子集），自动检查端口/依赖并等待就绪
+- [x] 本地一键启动：`start.bat` / `start.ps1` / `start.sh` 调用 `scripts/start.mjs`；不传参数默认启动 Web，可传 all/server/web/desktop 启动服务端、Web 与桌面端，自动检查端口/依赖并等待就绪
 - [~] TS strict、Biome 已启用；服务端使用 Node test runner + tsx，Vitest 与 CI（lint / typecheck / test / build）待补
 - [x] 环境变量与 `.env.example`
 - [ ] 日志规范与基础错误上报

@@ -64,7 +64,7 @@ TypeScript 全栈 · Node.js 26 LTS · pnpm workspace · React + Vite + PixiJS +
 
 环境：Node.js 26 LTS（验证于 26.13.0）+ pnpm 12.23.0。
 
-**一键启动**（会同时启动服务端、Web 与 Electron 桌面端）：
+**一键启动**（三个脚本不传参数时默认只启动 Web 开发服务器）：
 
 ```text
 start.bat                 # Windows 命令提示符
@@ -73,7 +73,7 @@ start.bat                 # Windows 命令提示符
 ./start.sh                # Linux / macOS（若失去可执行位可用 sh start.sh）
 ```
 
-也可以只启动其中几项，例如 `start.bat server web`、`.\start.ps1 server`、`./start.sh server web`（可用目标：`all`、`server`、`web`、`desktop`，不传参数等于 `all`）。脚本会检查 Node / pnpm 版本、端口和依赖，并等待服务端与 Web 就绪；按 Ctrl+C 时统一停止已启动的进程。Linux 下启动桌面端需要图形会话（`DISPLAY` 或 `WAYLAND_DISPLAY`）。
+也可以指定启动目标，例如 `start.bat all`、`.\start.ps1 server web`、`./start.sh desktop`（可用目标：`all`、`server`、`web`、`desktop`；三个脚本不传参数默认 `web`）。只启动 Web 时需要已有服务端提供 API / WebSocket；要本地启动完整三端，请传入 `all`。脚本会检查 Node / pnpm 版本、端口和依赖，并等待服务端与 Web 就绪；按 Ctrl+C 时统一停止已启动的进程。Linux 下启动桌面端需要图形会话（`DISPLAY` 或 `WAYLAND_DISPLAY`）。
 
 手动分步启动仍然可用：
 

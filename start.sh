@@ -9,4 +9,8 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
+if [ "$#" -eq 0 ]; then
+  set -- web
+fi
+
 exec node scripts/start.mjs "$@"
