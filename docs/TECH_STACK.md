@@ -1,6 +1,6 @@
 # 技术栈与开发环境
 
-状态：已定（2027-01-01 更新：Web 客户端接入、桌面端内置官服 `http://203.135.99.141` 与切换服务器、昵称限改、LiveKit 语音、20 Hz 舞台同步、空间音频、服务器时间场景切换、自定义化身模型读取、一键本地启动、加密背景、PostgreSQL/Redis、账号安全与 44 项测试）
+状态：已定（2027-01-01 更新：Web 客户端接入、桌面端内置官服 `https://livehousestage.top` 与切换服务器、昵称限改、LiveKit 语音、20 Hz 舞台同步、空间音频、服务器时间场景切换、自定义化身模型读取、一键本地启动、加密背景、PostgreSQL/Redis、账号安全与 44 项测试）
 开发机：Windows；官服：公网 Ubuntu 24.04 LTS；桌面端：Windows / Linux，macOS 暂不做。
 本机已具备：Node.js v26.13.0、pnpm 12.23.0、Git 2.56.1。
 
@@ -46,7 +46,7 @@
 
 - **理由**：同一份 Chromium 保证 Windows / Linux 下 WebGL、WebRTC、媒体权限表现一致；Live2D 和语音对系统 WebView 差异敏感；Electron 打包成熟。
 - **代价**：安装包较大（通常 100MB+）。若后续嫌重，再评估 Tauri 2，但需单独验证 Linux WebKitGTK 的 WebGL/音频表现。
-- **加载方式**：打包版内置官服 `http://203.135.99.141`，开发版默认加载 `http://127.0.0.1:5173`，前端改动可随发版更新；`LHS_DESKTOP_WEB_URL` 可固定覆盖，登录页/设置页的「切换服务器」或菜单 `Server > Switch Server...` 可输入其他服务器的 IP/地址，方便测试服/社区服。
+- **加载方式**：打包版内置官服 `https://livehousestage.top`，开发版默认加载 `http://127.0.0.1:5173`，前端改动可随发版更新；`LHS_DESKTOP_WEB_URL` 可固定覆盖，登录页/设置页的「切换服务器」或菜单 `Server > Switch Server...` 可输入其他服务器的 IP/地址，方便测试服/社区服。
 - **安全基线**：`nodeIntegration: false`、`contextIsolation: true`、`sandbox: true`，只允许导航到配置的源；远端 Web 仅通过窄 preload bridge 请求打开受信任的本地服务器选择器，IPC 校验调用窗口与主 frame。
 
 ### D3 服务端用 Node

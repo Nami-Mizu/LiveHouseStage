@@ -9,7 +9,7 @@ export const WEB_URL_ENV = 'LHS_DESKTOP_WEB_URL'
 /** Vite dev server started by `pnpm dev` at the repository root. */
 export const DEV_WEB_URL = 'http://127.0.0.1:5173'
 /** Built-in official Web origin used by installed builds without an override. */
-export const OFFICIAL_WEB_URL = 'http://203.135.99.141'
+export const OFFICIAL_WEB_URL = 'https://livehousestage.top'
 
 const SETTINGS_FILE = 'settings.json'
 const BUILD_CONFIG_FILE = 'build-config.json'

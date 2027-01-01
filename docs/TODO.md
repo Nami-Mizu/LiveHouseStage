@@ -1,7 +1,7 @@
 # TODO 与路线图
 
 状态图例：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成
-当前阶段：**P1 技术验证 · 前端骨架 + Live2D 原型；P2 官服首版与 Web 客户端已接通（PostgreSQL 持久化、Redis 限流、账号安全与邮件）：账号/session、邮箱验证/密码找回、好友/presence、客厅/卧室房间池与匹配、WebSocket 加入/聊天、个人中心/快捷操作页（含自定义化身模型本地读取与切换）、浏览器本地通知、昵称 24 小时限改、LiveKit 语音 token 与 AES-256-GCM 加密背景解密下发，20 Hz 舞台位置/动作/表情同步与空间音频已实现，房间背景按服务器时间（可选 `LHS_SCENE_TIMEZONE`）自动切换，44 项自动化测试通过；Electron 套壳（打包版内置官服 `http://203.135.99.141`，登录页/设置页可切换服务器）、本地一键启动脚本（bat/ps1/sh）与生产部署脚本/模板已补齐（桌面壳已加载 Web 客户端验证；Electron 打包、Docker 全栈实测与真实多节点待做），本地 SFU 双客户端语音与舞台同步回归已通过**（P0 已完成；Web 骨架与默认 Live2D 化身「若叶温水」已可本地运行；法务与模型签发/水印为设计草案）
+当前阶段：**P1 技术验证 · 前端骨架 + Live2D 原型；P2 官服首版与 Web 客户端已接通（PostgreSQL 持久化、Redis 限流、账号安全与邮件）：账号/session、邮箱验证/密码找回、好友/presence、客厅/卧室房间池与匹配、WebSocket 加入/聊天、个人中心/快捷操作页（含自定义化身模型本地读取与切换）、浏览器本地通知、昵称 24 小时限改、LiveKit 语音 token 与 AES-256-GCM 加密背景解密下发，20 Hz 舞台位置/动作/表情同步与空间音频已实现，房间背景按服务器时间（可选 `LHS_SCENE_TIMEZONE`）自动切换，44 项自动化测试通过；Electron 套壳（打包版内置官服 `https://livehousestage.top`，登录页/设置页可切换服务器）、本地一键启动脚本（bat/ps1/sh）与生产部署脚本/模板已补齐（桌面壳已加载 Web 客户端验证；Electron 打包、Docker 全栈实测与真实多节点待做），本地 SFU 双客户端语音与舞台同步回归已通过**（P0 已完成；Web 骨架与默认 Live2D 化身「若叶温水」已可本地运行；法务与模型签发/水印为设计草案）
 多人房间、账号与好友的设计与首版实现范围见 [MULTIPLAYER.md](MULTIPLAYER.md)；服务端运行与接口见 [apps/server/README.md](../apps/server/README.md)。
 更新：2027-01-01
 
@@ -72,7 +72,7 @@
 
 ### S6 桌面壳
 
-- [~] Electron 套壳载入 Web 地址、打包版内置官服 `http://203.135.99.141`、登录页/设置页「切换服务器」与原生选择器、导航/外部链接策略、单实例与安全窗口已实现（`apps/desktop`）；桌面壳已加载 Web 客户端验证，Windows/Linux 构建产物未验证
+- [~] Electron 套壳载入 Web 地址、打包版内置官服 `https://livehousestage.top`、登录页/设置页「切换服务器」与原生选择器、导航/外部链接策略、单实例与安全窗口已实现（`apps/desktop`）；桌面壳已加载 Web 客户端验证，Windows/Linux 构建产物未验证
 - [~] 麦克风权限仅允许配置源；摄像头权限未接入/验证；`nodeIntegration: false` + `contextIsolation: true` + `sandbox: true`
 - [~] Windows NSIS、Linux AppImage/deb 打包配置已提供；实际打包、冒烟与自动更新评估待做
 

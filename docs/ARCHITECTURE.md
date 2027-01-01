@@ -36,7 +36,7 @@
 - **化身层**：`packages/avatar-runtime` 接口 + Live2D 实现；负责参数（表情、眨眼、口型、头部朝向）、物理、动作。
 - **网络层**：WebSocket（msgpack + zod）、HTTP API、LiveKit 客户端。
 - **本地计算**：面捕、语音口型、输入采样、插值。
-- **桌面壳（Electron）**：打包版默认加载内置官服 `http://203.135.99.141`，开发版默认 `http://127.0.0.1:5173`；`LHS_DESKTOP_WEB_URL` 可固定覆盖。登录页与设置页的「切换服务器」按钮通过窄 preload bridge 请求打开受信任的本地选择器，用户选择保存在 Electron userData；远端 Web 页面无法直接指定或导航到任意 URL。
+- **桌面壳（Electron）**：打包版默认加载内置官服 `https://livehousestage.top`，开发版默认 `http://127.0.0.1:5173`；`LHS_DESKTOP_WEB_URL` 可固定覆盖。登录页与设置页的「切换服务器」按钮通过窄 preload bridge 请求打开受信任的本地选择器，用户选择保存在 Electron userData；远端 Web 页面无法直接指定或导航到任意 URL。
 
 ### 2.2 舞台坐标与渲染
 
