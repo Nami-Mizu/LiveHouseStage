@@ -1,4 +1,5 @@
 import type {
+  AvatarModelSummary,
   LobbyView,
   SelfUser,
   UserSettings,
@@ -135,6 +136,11 @@ export const api = {
       body: jsonBody(settings),
     })
     return payload.user
+  },
+
+  async getAvatarModels(): Promise<AvatarModelSummary[]> {
+    const payload = await request<{ models: AvatarModelSummary[] }>('/api/avatar-models')
+    return payload.models
   },
 
   async getVoiceStatus(): Promise<VoiceStatus> {

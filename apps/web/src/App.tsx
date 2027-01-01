@@ -11,7 +11,15 @@ import type {
 import { STAGE_SYNC_INTERVAL_MS, WS_PROTOCOL_VERSION } from '@lhs/protocol'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api, getErrorMessage } from './api'
-import { DEFAULT_EXPRESSION_ID } from './avatar'
+import {
+  type AvatarModelOption,
+  type AvatarSelection,
+  BUILTIN_AVATAR_MODEL,
+  customAvatarModelOption,
+  DEFAULT_EXPRESSION_ID,
+  readAvatarSelection,
+  writeAvatarSelection,
+} from './avatar'
 import { type ChatMessage, createRoomWelcomeMessage } from './chat'
 import { AccountMenu } from './components/AccountMenu'
 import { AuthScreen } from './components/AuthScreen'
@@ -99,6 +107,12 @@ export default function App() {
   const [expressionId, setExpressionId] = useState(DEFAULT_EXPRESSION_ID)
   const [motion, setMotion] = useState<StageMotion | null>(null)
   const [stageSyncReady, setStageSyncReady] = useState(false)
+  const [customAvatarModels, setCustomAvatarModels] = useState<AvatarModelOption[]>([])
+  const [avatarSelection, setAvatarSelection] = useState<AvatarSelection>(() =>
+    readAvatarSelection(),
+  )
+  const [avatarModelsLoading, setAvatarModelsLoading] = useState(false)
+  const [avatarModelsError, setAvatarModelsError] = useState<string | null>(null)
 
   const socketRef = useRef<LobbySocket | null>(null)
   const roomIdRef = useRef<string | null>(null)
@@ -111,6 +125,8 @@ export default function App() {
   const motionSequence = useRef(0)
   const lobbyAutoOpened = useRef(false)
   const stageApiRef = useRef<StageViewHandle | null>(null)
+  const avatarModelsRequestRef = useRef(0)
+  const avatarSelectionRef = useRef<AvatarSelection>(avatarSelection)
   const voice = useVoice()
 
   const sessionId = session?.id ?? null
@@ -193,6 +209,70 @@ export default function App() {
       cancelled = true
     }
   }, [sessionId, socketStatus])
+
+  const refreshAvatarModels = useCallback(async () => {
+    if (!sessionId) {
+      avatarModelsRequestRef.current += 1
+      setCustomAvatarModels([])
+      setAvatarModelsLoading(false)
+      setAvatarModelsError(null)
+      return
+    }
+
+    const requestId = avatarModelsRequestRef.current + 1
+    avatarModelsRequestRef.current = requestId
+    setAvatarModelsLoading(true)
+    setAvatarModelsError(null)
+
+    try {
+      const models = await api.getAvatarModels()
+      if (requestId !== avatarModelsRequestRef.current) {
+        return
+      }
+      const options = models.map(customAvatarModelOption)
+      setCustomAvatarModels(options)
+      const currentSelection = avatarSelectionRef.current
+      if (
+        currentSelection.kind === 'custom' &&
+        !options.some((option) => option.id === currentSelection.id)
+      ) {
+        const nextSelection: AvatarSelection = { kind: 'builtin' }
+        avatarSelectionRef.current = nextSelection
+        setAvatarSelection(nextSelection)
+        writeAvatarSelection(nextSelection)
+      }
+    } catch (error) {
+      if (requestId === avatarModelsRequestRef.current) {
+        setAvatarModelsError(getErrorMessage(error))
+      }
+    } finally {
+      if (requestId === avatarModelsRequestRef.current) {
+        setAvatarModelsLoading(false)
+      }
+    }
+  }, [sessionId])
+
+  useEffect(() => {
+    if (!sessionId) {
+      avatarModelsRequestRef.current += 1
+      setCustomAvatarModels([])
+      setAvatarModelsLoading(false)
+      setAvatarModelsError(null)
+      return
+    }
+    void refreshAvatarModels()
+    return () => {
+      avatarModelsRequestRef.current += 1
+    }
+  }, [sessionId, refreshAvatarModels])
+
+  const handleSelectAvatar = useCallback((model: AvatarModelOption) => {
+    const nextSelection: AvatarSelection =
+      model.kind === 'builtin' ? { kind: 'builtin' } : { kind: 'custom', id: model.id }
+    avatarSelectionRef.current = nextSelection
+    setAvatarSelection(nextSelection)
+    writeAvatarSelection(nextSelection)
+  }, [])
 
   const clearRemoteStage = useCallback(() => {
     stageApiRef.current?.clearRemoteActors()
@@ -659,6 +739,13 @@ export default function App() {
 
   const user = lobby?.user ?? session ?? null
   const scene = currentRoom ? (findScene(currentRoom.sceneKey) ?? DEFAULT_SCENE) : DEFAULT_SCENE
+  const avatarModels = [BUILTIN_AVATAR_MODEL, ...customAvatarModels]
+  const selectedAvatarModel =
+    avatarSelection.kind === 'custom'
+      ? (customAvatarModels.find((model) => model.id === avatarSelection.id) ??
+        BUILTIN_AVATAR_MODEL)
+      : BUILTIN_AVATAR_MODEL
+  const activeAvatarModel = sessionId ? selectedAvatarModel : BUILTIN_AVATAR_MODEL
   const socketConnected = socketStatus === 'connected'
   const connectionLabel =
     socketStatus === 'connected'
@@ -677,6 +764,8 @@ export default function App() {
         speech={speech}
         expressionId={expressionId}
         motion={motion}
+        avatarModelUrl={activeAvatarModel.modelUrl}
+        avatarName={activeAvatarModel.name}
         members={members}
         apiRef={stageApiRef}
       />
@@ -844,6 +933,12 @@ export default function App() {
               voiceEnabled={voiceEnabled}
               voice={voice}
               notifications={notifications}
+              avatarModels={avatarModels}
+              selectedAvatar={selectedAvatarModel}
+              avatarModelsLoading={avatarModelsLoading}
+              avatarModelsError={avatarModelsError}
+              onRefreshAvatarModels={refreshAvatarModels}
+              onSelectAvatar={handleSelectAvatar}
               onUserUpdate={handleUserUpdate}
               onConnectVoice={() => void handleConnectVoice()}
               onDisconnectVoice={handleDisconnectVoice}

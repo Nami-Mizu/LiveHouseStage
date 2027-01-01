@@ -3,7 +3,12 @@ import type { ClientMessage, LobbyView, SelfUser, ServerMessage } from '@lhs/pro
 import { decode, encode } from '@msgpack/msgpack'
 import { type RawData, WebSocket } from 'ws'
 import { buildApp } from '../src/app.ts'
-import type { BackgroundConfig, LiveKitConfig, ServerConfig } from '../src/config.ts'
+import {
+  type BackgroundConfig,
+  DEFAULT_AVATAR_DIRECTORY,
+  type LiveKitConfig,
+  type ServerConfig,
+} from '../src/config.ts'
 import type { EmailSender } from '../src/email.ts'
 import type { RateLimiter } from '../src/rate-limit.ts'
 import type { Realtime } from '../src/realtime.ts'
@@ -17,6 +22,7 @@ export interface TestServerOptions {
   now?: () => Date
   livekit?: LiveKitConfig | null
   backgrounds?: BackgroundConfig | null
+  avatarDirectory?: string
   store?: Store
   rateLimiter?: RateLimiter
   emailSender?: EmailSender
@@ -298,6 +304,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     emailFrom: 'LiveHouseStage <no-reply@localhost>',
     livekit: options.livekit ?? null,
     backgrounds: options.backgrounds ?? null,
+    avatarDirectory: options.avatarDirectory ?? DEFAULT_AVATAR_DIRECTORY,
   }
   const { app, rooms, realtime } = await buildApp({
     config,

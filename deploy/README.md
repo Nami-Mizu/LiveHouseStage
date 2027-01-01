@@ -149,6 +149,14 @@ Room backgrounds follow the server's clock (06:00–17:00 day, 17:00–23:00 nig
 the schedule should follow a specific region's local time instead. It is optional
 and defaults to the container's local time zone.
 
+Custom Live2D avatars are read from `LHS_AVATAR_DIR`. The server image copies
+the repository's `content/avatars/custom` directory to
+`/app/content/avatars/custom`, and Compose defaults `LHS_AVATAR_DIR` to that
+path. To add models to a running deployment, either rebuild the image or
+bind-mount a host directory at that path. Model files are not committed to Git.
+Only signed-in users can list and fetch models; each viewer's selection is kept
+in their browser and does not change how other players see them.
+
 Important notes:
 
 - **Never rotate `LHS_ASSET_KEY`** for an existing `content/backgrounds` set.

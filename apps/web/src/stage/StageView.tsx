@@ -1,5 +1,6 @@
 import type { RoomMember, StageActor, StagePose } from '@lhs/protocol'
 import { useEffect, useRef, useState } from 'react'
+import { AVATAR_MODEL_URL, AVATAR_NAME } from '../avatar'
 import type { SceneDefinition } from '../scenes'
 import { StageEngine } from './StageEngine'
 
@@ -30,6 +31,8 @@ interface StageViewProps {
   expressionId: string
   motion: StageMotion | null
   backgroundsEnabled: boolean
+  avatarModelUrl?: string
+  avatarName?: string
   members: readonly RoomMember[]
   apiRef?: StageViewApiRef
 }
@@ -40,14 +43,23 @@ export function StageView({
   expressionId,
   motion,
   backgroundsEnabled,
+  avatarModelUrl = AVATAR_MODEL_URL,
+  avatarName = AVATAR_NAME,
   members,
   apiRef,
 }: StageViewProps) {
   const hostRef = useRef<HTMLDivElement>(null)
+  const avatarModelUrlRef = useRef(avatarModelUrl)
+  const avatarNameRef = useRef(avatarName)
   const [engine, setEngine] = useState<StageEngine | null>(null)
   const [avatarKind, setAvatarKind] = useState<StageEngine['avatarKind']>(null)
   const [loading, setLoading] = useState(true)
   const [notice, setNotice] = useState<string | null>(null)
+
+  useEffect(() => {
+    avatarModelUrlRef.current = avatarModelUrl
+    avatarNameRef.current = avatarName
+  }, [avatarModelUrl, avatarName])
 
   useEffect(() => {
     const host = hostRef.current
@@ -59,7 +71,10 @@ export function StageView({
     const nextEngine = new StageEngine(host)
 
     nextEngine
-      .init()
+      .init({
+        modelUrl: avatarModelUrlRef.current,
+        name: avatarNameRef.current,
+      })
       .then(() => {
         if (cancelled) {
           nextEngine.destroy()
@@ -87,6 +102,30 @@ export function StageView({
   useEffect(() => {
     engine?.setMembers(members)
   }, [engine, members])
+
+  useEffect(() => {
+    if (!engine) {
+      return
+    }
+
+    let active = true
+    void engine
+      .setAvatarModel(avatarModelUrl, avatarName)
+      .then(() => {
+        if (active) {
+          setAvatarKind(engine.avatarKind)
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setAvatarKind(engine.avatarKind)
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [engine, avatarModelUrl, avatarName])
 
   useEffect(() => {
     if (!engine || !apiRef) {

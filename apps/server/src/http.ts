@@ -28,6 +28,7 @@ import {
   renderAuthMessagePage,
   renderPasswordResetPage,
 } from './auth-pages.ts'
+import type { AvatarModelService } from './avatar-models.ts'
 import type { BackgroundAssetService } from './backgrounds.ts'
 import { AppError } from './errors.ts'
 import type { RateLimiter } from './rate-limit.ts'
@@ -117,13 +118,15 @@ export interface HttpRouteDeps {
   realtime: Realtime
   voice: VoiceService
   backgrounds: BackgroundAssetService | null
+  avatarModels: AvatarModelService
   secureCookie: boolean
   rateLimiter: RateLimiter
   account: AccountService
 }
 
 export function registerHttpRoutes(app: FastifyInstance, deps: HttpRouteDeps): void {
-  const { store, realtime, voice, backgrounds, secureCookie, rateLimiter, account } = deps
+  const { store, realtime, voice, backgrounds, avatarModels, secureCookie, rateLimiter, account } =
+    deps
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof AppError) {
@@ -392,6 +395,23 @@ export function registerHttpRoutes(app: FastifyInstance, deps: HttpRouteDeps): v
     const sceneId = input.filename.replace(/\.(png|jpg)$/, '')
     const asset = await backgrounds.read(sceneId)
     return reply.header('Cache-Control', 'private, max-age=3600').type(asset.mime).send(asset.bytes)
+  })
+
+  app.get('/api/avatar-models', async (request, reply) => {
+    await requireRequestUser(request, store)
+    const models = await avatarModels.list()
+    return reply.header('Cache-Control', 'no-store').send({ models })
+  })
+
+  app.get('/api/avatar-models/:modelId/files/*', async (request, reply) => {
+    await requireRequestUser(request, store)
+    const params = request.params as { modelId?: string; '*'?: string }
+    const file = await avatarModels.read(params.modelId ?? '', params['*'] ?? '')
+    return reply
+      .header('Cache-Control', 'private, max-age=300')
+      .header('X-Content-Type-Options', 'nosniff')
+      .type(file.mime)
+      .send(file.bytes)
   })
 
   app.get('/api/lobby', async (request, reply) => {

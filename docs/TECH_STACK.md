@@ -1,6 +1,6 @@
 # 技术栈与开发环境
 
-状态：已定（2027-01-01 更新：Web 客户端接入、昵称限改、LiveKit 语音、20 Hz 舞台同步、空间音频、服务器时间场景切换、一键本地启动、加密背景、PostgreSQL/Redis、账号安全与 41 项测试）
+状态：已定（2027-01-01 更新：Web 客户端接入、昵称限改、LiveKit 语音、20 Hz 舞台同步、空间音频、服务器时间场景切换、自定义化身模型读取、一键本地启动、加密背景、PostgreSQL/Redis、账号安全与 44 项测试）
 开发机：Windows；官服：公网 Ubuntu 24.04 LTS；桌面端：Windows / Linux，macOS 暂不做。
 本机已具备：Node.js v26.13.0、pnpm 12.23.0、Git 2.56.1。
 
@@ -26,11 +26,11 @@
 | 面部追踪 | MediaPipe Face Landmarker（WASM）或等价本地方案 | 仅本地计算，只发送归一化参数 |
 | 语音 | LiveKit（自托管 SFU）+ `livekit-client` 2.26.3 + `livekit-server-sdk` 2.21.0 | 服务端只签发 token；Web 已支持自动开麦、静音与同房间成员音量（0–200%，本机） |
 | 实时通道 | 原生 WebSocket + `@msgpack/msgpack` + zod | 不引入 Socket.IO |
-| HTTP API | Fastify + `@fastify/cookie` + `@fastify/websocket` + zod | 首版已实现账号/邮箱验证/密码找回、好友、房间大厅、WS、昵称、LiveKit token、加密背景解密与固定窗口限流；举报待接 |
+| HTTP API | Fastify + `@fastify/cookie` + `@fastify/websocket` + zod | 首版已实现账号/邮箱验证/密码找回、好友、房间大厅、WS、昵称、LiveKit token、加密背景解密、自定义化身模型读取与固定窗口限流；举报待接 |
 | 数据库 | PostgreSQL 16+ + `pg`（手写 SQL 迁移；Drizzle 为后续选项） | 账号、会话、好友、设置与一次性令牌已持久化；化身、世界、聊天记录待接；未配置 `DATABASE_URL` 时本地回退内存 |
 | 缓存/在线状态 | Redis 7+ | HTTP 限流已使用 Redis（`ioredis`），未配置时回退内存；presence 与实例注册表仍待接入 |
 | 桌面壳 | Electron + electron-builder | Windows NSIS；Linux AppImage / deb（套壳与打包配置已实现，桌面壳已加载 Web 客户端验证；打包未实机验证） |
-| 测试 | Node test runner + tsx（服务端）；Vitest、Playwright（Web，后续） | 当前服务端 41 项测试（含 PGlite PostgreSQL 集成与场景周期）；Web 已做人工浏览器回归（含双客户端舞台同步与空间音频） |
+| 测试 | Node test runner + tsx（服务端）；Vitest、Playwright（Web，后续） | 当前服务端 44 项测试（含 PGlite PostgreSQL 集成、场景周期与自定义化身模型目录）；Web 已做人工浏览器回归（含双客户端舞台同步与空间音频） |
 | 代码规范 | Biome | lint + format |
 | 官服 | Ubuntu 24.04 LTS + Docker Compose + Nginx + certbot | LiveKit 为独立容器 |
 
@@ -52,7 +52,7 @@
 ### D3 服务端用 Node
 
 - **理由**：与客户端共享 TypeScript 协议与数据模型；MVP 规模（官方客厅 12 人 / 卧室 6 人，按需实例化，实际以压测为准）预计对 Node 没有明显压力；配置上限 50 客厅 / 200 卧室满员约 1800 人需另做多节点与容量测试。
-- **首版实现（2027-01-01）**：Fastify + WebSocket 服务端已落地（`apps/server`，共享协议在 `packages/protocol`）；账号/会话、好友、设置与一次性令牌持久化到 PostgreSQL（开发可回退内存），Redis 已用于限流，邮箱验证/密码找回/邮件 HTML 页面已实现，41 项自动化测试通过；房间背景按服务器时间（可用 `LHS_SCENE_TIMEZONE` 指定时区）在 day / night / midnight 间切换并广播 `room.scene`；LiveKit token、加密背景解密、20 Hz 舞台状态同步与 Web 客户端已实现，本地 SFU 双客户端语音与空间音频回归已通过；生产 LiveKit 部署与真实 PostgreSQL/Redis 多节点验证待接入。仓库根目录同时提供 `start.bat` / `start.ps1` / `start.sh` 一键本地启动。
+- **首版实现（2027-01-01）**：Fastify + WebSocket 服务端已落地（`apps/server`，共享协议在 `packages/protocol`）；账号/会话、好友、设置与一次性令牌持久化到 PostgreSQL（开发可回退内存），Redis 已用于限流，邮箱验证/密码找回/邮件 HTML 页面已实现，44 项自动化测试通过；房间背景按服务器时间（可用 `LHS_SCENE_TIMEZONE` 指定时区）在 day / night / midnight 间切换并广播 `room.scene`；LiveKit token、加密背景解密、20 Hz 舞台状态同步、自定义化身模型目录读取与 Web 客户端已实现，本地 SFU 双客户端语音与空间音频回归已通过；生产 LiveKit 部署与真实 PostgreSQL/Redis 多节点验证待接入。仓库根目录同时提供 `start.bat` / `start.ps1` / `start.sh` 一键本地启动。
 - **备选**：流量上来后把状态转发热路径换成 uWebSockets.js，或拆成 Go/Rust 服务，协议不变。
 
 ### D4 状态同步
@@ -110,6 +110,12 @@
 - **限流**：固定窗口策略，配置 `REDIS_URL` 时用 `ioredis` 跨进程共享，否则回退内存；Redis 出错时降级内存并记录日志。生产强制要求 `REDIS_URL`，反代后需 `LHS_TRUST_PROXY=true` 才能按真实 IP 限流。
 - **边界**：当前仍缺 CORS/CSRF、真实 PostgreSQL/Redis 多节点验证、Redis presence/房间注册表，以及 `seq`/速度校验/断线恢复；在线状态、房间占用、聊天与舞台同步仍在进程内。
 
+### D12 自定义化身模型的读取与切换（2027-01-01）
+
+- 浏览器 / Electron 不直接扫描本地目录：服务端按请求扫描 `LHS_AVATAR_DIR`（默认 `content/avatars/custom/`），每个模型子目录根级需有 `model3.json` 或 `*.model3.json`，通过登录后的 `/api/avatar-models` 与 `/api/avatar-models/:modelId/files/*` 提供列表和文件；读取用 `realpath` 约束在模型目录内，模型文件不入库。
+- 设置页「化身模型」保留内置默认模型并列出可刷新、可一键切换的自定义模型；选择保存在浏览器 localStorage（`lhs.avatar-selection.v1`）。它只改变本机的本地化身，不修改 WebSocket 协议、不写入数据库、不向其他玩家同步，远端角色仍使用默认模型。
+- 后续若要做模型包上传/共享，需要另设授权、审核、签名 manifest 与同步协议；当前不上传模型文件或模型 ID。
+
 ## 4. 开发环境
 
 ### 4.1 Windows 本机（当前）
@@ -118,7 +124,7 @@
 - 编辑器 VS Code，推荐 Biome 扩展；浏览器用 Chrome / Edge（WebGL2、WebRTC 完整）。
 - 本地依赖：Docker Desktop 可选，用于本地起 PostgreSQL / Redis / LiveKit；也可以直接连测试 Ubuntu。
 - 麦克风/摄像头需要安全上下文：`http://localhost` 可直接开发；局域网调试需 HTTPS。
-- 环境变量统一走仓库根目录 `.env`（已 gitignore），可参考 `.env.example`；服务端入口与背景加密脚本会自动加载该文件，已有进程环境变量优先。数据库/Redis/SMTP、`LHS_PUBLIC_URL`、`LHS_TRUST_PROXY`、`LIVEKIT_*` 和 `LHS_ASSET_KEY` 都通过环境变量或 `.env` 配置；生产环境强制要求 `DATABASE_URL`、`REDIS_URL`、`LHS_PUBLIC_URL`、`LHS_SMTP_URL`。
+- 环境变量统一走仓库根目录 `.env`（已 gitignore），可参考 `.env.example`；服务端入口与背景加密脚本会自动加载该文件，已有进程环境变量优先。数据库/Redis/SMTP、`LHS_PUBLIC_URL`、`LHS_TRUST_PROXY`、`LIVEKIT_*`、`LHS_ASSET_KEY`、可选的 `LHS_SCENE_TIMEZONE` 与 `LHS_AVATAR_DIR` 都通过环境变量或 `.env` 配置；生产环境强制要求 `DATABASE_URL`、`REDIS_URL`、`LHS_PUBLIC_URL`、`LHS_SMTP_URL`。
 
 ### 4.2 官服与自托管（Ubuntu）
 

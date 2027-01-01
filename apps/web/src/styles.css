@@ -2575,6 +2575,44 @@ img {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
+.avatar-model-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.avatar-model-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.avatar-model-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.avatar-model-copy strong {
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.avatar-model-copy small {
+  color: rgba(255, 255, 255, 0.42);
+  font-size: 10.5px;
+}
+
 .feature-card-heading {
   display: flex;
   align-items: flex-start;

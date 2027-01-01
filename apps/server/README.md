@@ -1,6 +1,6 @@
 # LiveHouseStage 服务端（首版）
 
-基于 Fastify 5、`@fastify/cookie` 与 `@fastify/websocket` 的官服首版服务端：邮箱账号/session、邮箱验证与密码找回、昵称（24 小时限改）、好友与在线状态、客厅/卧室房间池与匹配、房间 WebSocket 加入/离开和文字聊天、LiveKit 语音凭证签发，以及 AES-256-GCM 加密背景的登录后解密下发；房间背景会按服务器时间自动切换 day / night / midnight 光周期。默认本地开发可使用内存存储；配置 `DATABASE_URL` 后写入 PostgreSQL，配置 `REDIS_URL` 后使用 Redis 限流；生产部署强制要求 PostgreSQL、Redis、SMTP 与公开 Web 地址。
+基于 Fastify 5、`@fastify/cookie` 与 `@fastify/websocket` 的官服首版服务端：邮箱账号/session、邮箱验证与密码找回、昵称（24 小时限改）、好友与在线状态、客厅/卧室房间池与匹配、房间 WebSocket 加入/离开和文字聊天、LiveKit 语音凭证签发、AES-256-GCM 加密背景的登录后解密下发，以及登录后的本地自定义 Live2D 模型目录读取与文件下发；房间背景会按服务器时间自动切换 day / night / midnight 光周期。默认本地开发可使用内存存储；配置 `DATABASE_URL` 后写入 PostgreSQL，配置 `REDIS_URL` 后使用 Redis 限流；生产部署强制要求 PostgreSQL、Redis、SMTP 与公开 Web 地址。
 
 ## 运行
 
@@ -19,7 +19,7 @@ pnpm typecheck       # 全仓库类型检查
 curl http://127.0.0.1:8787/api/health
 ```
 
-服务端目录：`src/index.ts` 入口、`app.ts` 组装、`config.ts` 配置、`http.ts` HTTP 与 `/ws` 路径、`realtime.ts` WebSocket/大厅广播、`rooms.ts` 房间池、`store.ts` 存储接口与内存实现、`postgres-store.ts` PostgreSQL 实现、`database.ts` SQL 连接、`migrations.ts` 与 `migrations/` 迁移脚本、`rate-limit.ts` Redis/内存限流、`email.ts` SMTP/控制台邮件、`account.ts` 验证与密码重置流程、`auth-pages.ts` 邮件链接 HTML 页面、`auth.ts` 密码与会话、`voice.ts` LiveKit token 签发、`backgrounds.ts` 背景清单与解密、`errors.ts` 错误类型；共享类型和 zod schema 在 [`packages/protocol`](../../packages/protocol/src/index.ts)。
+服务端目录：`src/index.ts` 入口、`app.ts` 组装、`config.ts` 配置、`http.ts` HTTP 与 `/ws` 路径、`realtime.ts` WebSocket/大厅广播、`rooms.ts` 房间池、`store.ts` 存储接口与内存实现、`postgres-store.ts` PostgreSQL 实现、`database.ts` SQL 连接、`migrations.ts` 与 `migrations/` 迁移脚本、`rate-limit.ts` Redis/内存限流、`email.ts` SMTP/控制台邮件、`account.ts` 验证与密码重置流程、`auth-pages.ts` 邮件链接 HTML 页面、`auth.ts` 密码与会话、`voice.ts` LiveKit token 签发、`backgrounds.ts` 背景清单与解密、`avatar-models.ts` 自定义模型目录扫描与文件读取、`errors.ts` 错误类型；共享类型和 zod schema 在 [`packages/protocol`](../../packages/protocol/src/index.ts)。
 
 ## 配置
 
@@ -39,6 +39,7 @@ curl http://127.0.0.1:8787/api/health
 | `LHS_EMAIL_FROM` | `LiveHouseStage <no-reply@localhost>` | 账号邮件发件人 |
 | `LHS_ASSET_KEY` | 未设置 | 背景解密密钥，32 字节的标准 base64；必须与已加密背景配套。未设置时背景接口返回 503，客户端回退渐变 |
 | `LHS_BACKGROUND_DIR` | 仓库 `content/backgrounds` | 加密背景与 `manifest.json` 所在目录 |
+| `LHS_AVATAR_DIR` | 仓库 `content/avatars/custom` | 自定义 Live2D 模型目录；每个模型为含 `model3.json` 或 `*.model3.json` 的子目录；目录不存在时列表为空 |
 | `LIVEKIT_URL` | 未设置 | LiveKit SFU 地址，必须以 `ws://` 或 `wss://` 开头 |
 | `LIVEKIT_API_KEY` | 未设置 | LiveKit API Key |
 | `LIVEKIT_API_SECRET` | 未设置 | LiveKit API Secret（只应保存在服务端） |
@@ -73,6 +74,8 @@ curl http://127.0.0.1:8787/api/health
 | `GET /api/auth/email/verify?token=` | 邮箱验证链接的 HTML 结果页（成功/失败）；令牌不合法时仍返回 HTML |
 | `GET /api/auth/password/reset?token=` | 密码重置链接的 HTML 表单；页面脚本向 `POST /api/auth/password/reset` 提交新密码 |
 | `GET /api/backgrounds/:filename` | 返回登录用户可用的背景解密字节；文件名需带 `.png`/`.jpg`；未配置 503 `BACKGROUNDS_UNAVAILABLE`，未知场景 404 `BACKGROUND_NOT_FOUND` |
+| `GET /api/avatar-models` | 返回登录用户可用的 `{ models: AvatarModelSummary[] }`；需登录；`Cache-Control: no-store` |
+| `GET /api/avatar-models/:modelId/files/*` | 返回本地自定义模型文件字节；需登录；拒绝目录穿越；模型不存在 404 `AVATAR_MODEL_NOT_FOUND`，文件不存在 404 `AVATAR_MODEL_FILE_NOT_FOUND`；响应带 `private, max-age=300` 与 `X-Content-Type-Options: nosniff` |
 | `GET /api/lobby` | 返回当前账号的 `LobbyView`（客厅列表、卧室汇总、好友在线/房间、好友请求、当前房间） |
 | `PATCH /api/me/nickname` | 修改昵称；body `{ nickname }`；返回 `{ user }`；24 小时内只能改一次 |
 | `GET /api/voice/status` | 返回 `{ enabled }`，表示服务端是否配置了 LiveKit |
@@ -100,6 +103,14 @@ curl http://127.0.0.1:8787/api/health
 - `LHS_ASSET_KEY` 是 32 字节密钥的标准 base64；服务端启动时读取 `LHS_BACKGROUND_DIR`（默认 `content/backgrounds`）的清单，并校验密钥指纹与密文存在性。密钥、原始图片都不入库；不要把密钥写入日志或响应。
 - `GET /api/backgrounds/:filename` 走会话鉴权；文件名为 `<sceneId>.png` 或 `<sceneId>.jpg`，服务端校验清单后解密返回，响应带 `Cache-Control: private, max-age=3600`。无背景服务时返回 503，未知场景返回 404；缺少密钥或素材不可用时客户端回退渐变。
 - 当前仓库包含 4 张客厅与 5 张卧室的密文，共 9 张，均已获授权。轮换密钥时，用 `--force` 重新运行加密脚本并提交全部密文。
+
+## 自定义化身模型
+
+- 服务端每次请求时扫描 `LHS_AVATAR_DIR`（默认仓库根 `content/avatars/custom/`）下的子目录；目录本身不存在时返回空列表，其他扫描错误返回 503 `AVATAR_MODELS_UNAVAILABLE`。
+- 每个模型子目录根级必须有 `model3.json` 或 `*.model3.json`（同时存在时优先裸 `model3.json`），且文件的 `FileReferences` 必须是对象，否则忽略。显示名优先取 `Name`，没有则用子目录名。模型 ID 就是子目录名；隐藏目录、含斜杠/空字节或超过 128 字符的目录名会被忽略。
+- `GET /api/avatar-models` 只对已登录用户可用且返回 `Cache-Control: no-store`；`GET /api/avatar-models/:modelId/files/*` 同样要求登录，读取时用 `realpath` 约束在模型目录内，只返回普通文件；JSON/图片/音频/moc3 返回对应 MIME，并带 `private, max-age=300` 与 `X-Content-Type-Options: nosniff`。
+- 自定义模型只供本地设置页选择，**不上传、不写入数据库、不通过 WebSocket 广播**；选择保存在浏览器 localStorage，只改变本机本地化身，远端玩家看到默认模型。模型授权由使用者自行确认；模型文件不入库。
+- 目录格式与本地选择限制见 [content/avatars/custom/README.md](../../content/avatars/custom/README.md)。服务端测试 `apps/server/test/avatar-models.test.ts` 覆盖默认目录、列表、鉴权、路径穿越和文件 MIME。
 
 ## WebSocket
 
@@ -154,6 +165,6 @@ pnpm --filter @lhs/server typecheck
 pnpm --filter @lhs/server test
 ```
 
-当前 41 项测试：认证 5 项、好友 3 项、房间 5 项、场景周期 3 项、阶段同步 2 项、昵称 2 项、语音 3 项、背景 4 项、PostgreSQL 存储 4 项、限流器 2 项、账号安全 8 项。覆盖注册/登录/登出、Cookie 与 WS 鉴权、设置、好友申请/应答/删除/拉黑、隐身与允许加入、无空卧室路径、房间匹配与容量、聊天和错误码、服务器时间场景切换与 `room.scene` 广播、20Hz 舞台姿态/动作同步与边界校验、昵称修改冷却与冲突、语音状态/token/未配置/未进房错误、背景密钥校验与解密路由、迁移与 PGlite 持久化、一次性验证/重置令牌、邮件链接 HTML 页面、注册/登录/好友码/好友请求限流以及生产配置校验。PostgreSQL 集成测试使用 PGlite，真实 PostgreSQL/Redis 部署冒烟、并发与压测尚未完成；Web 端接口接入、本地 LiveKit 双客户端语音、空间音频、20Hz 舞台同步与加密背景页面已通过手工浏览器回归验证。
+当前 44 项测试：认证 5 项、好友 3 项、房间 5 项、场景周期 3 项、阶段同步 2 项、昵称 2 项、语音 3 项、背景 4 项、化身模型 3 项、PostgreSQL 存储 4 项、限流器 2 项、账号安全 8 项。覆盖注册/登录/登出、Cookie 与 WS 鉴权、设置、好友申请/应答/删除/拉黑、隐身与允许加入、无空卧室路径、房间匹配与容量、聊天和错误码、服务器时间场景切换与 `room.scene` 广播、20Hz 舞台姿态/动作同步与边界校验、昵称修改冷却与冲突、语音状态/token/未配置/未进房错误、背景密钥校验与解密路由、自定义模型目录扫描/鉴权/路径穿越与文件 MIME、迁移与 PGlite 持久化、一次性验证/重置令牌、邮件链接 HTML 页面、注册/登录/好友码/好友请求限流以及生产配置校验。PostgreSQL 集成测试使用 PGlite，真实 PostgreSQL/Redis 部署冒烟、并发与压测尚未完成；Web 端接口接入、本地 LiveKit 双客户端语音、空间音频、20Hz 舞台同步与加密背景页面已通过手工浏览器回归验证。
 
-尚未实现：CORS、CSRF 防护、背景密钥托管与轮换、真实 PostgreSQL/Redis 部署冒烟与多节点测试、LiveKit SFU 生产部署与压测、`seq`/速度校验/断线快照恢复、举报/审核、社区服账号开关。Web 客户端已接入，根目录 [README](../../README.md) 记录了当前功能与边界。多人规则与后续设计见 [docs/MULTIPLAYER.md](../../docs/MULTIPLAYER.md)，当前接口契约以 [`packages/protocol`](../../packages/protocol/src/index.ts) 为准。部署脚本与模板见 [deploy/README.md](../../deploy/README.md)（Docker 全栈尚未实机验证）。
+尚未实现：CORS、CSRF 防护、背景密钥托管与轮换、真实 PostgreSQL/Redis 部署冒烟与多节点测试、LiveKit SFU 生产部署与压测、`seq`/速度校验/断线快照恢复、自定义化身模型上传/授权/跨端同步（当前只读服务端本地目录、只在本机显示）、举报/审核、社区服账号开关。Web 客户端已接入，根目录 [README](../../README.md) 记录了当前功能与边界。多人规则与后续设计见 [docs/MULTIPLAYER.md](../../docs/MULTIPLAYER.md)，当前接口契约以 [`packages/protocol`](../../packages/protocol/src/index.ts) 为准。部署脚本与模板见 [deploy/README.md](../../deploy/README.md)（Docker 全栈尚未实机验证）。

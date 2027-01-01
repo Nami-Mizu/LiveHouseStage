@@ -89,6 +89,12 @@ export interface RoomView extends RoomRef {
 
 export interface RoomMember extends UserPublic {}
 
+export interface AvatarModelSummary {
+  id: string
+  name: string
+  modelUrl: string
+}
+
 export interface ChatMessage {
   id: string
   roomId: string

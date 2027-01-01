@@ -3,6 +3,7 @@ import { BEDROOM_CAPACITY, LIVING_ROOM_CAPACITY, NICKNAME_CHANGE_COOLDOWN_MS } f
 import type { FormEvent } from 'react'
 import { useEffect, useState } from 'react'
 import { api, getErrorMessage } from '../api'
+import type { AvatarModelOption } from '../avatar'
 import type {
   BrowserNotificationPermission,
   LocalNotificationsController,
@@ -17,11 +18,12 @@ import type { VoiceController } from '../voice/useVoice'
 import { VOICE_VOLUME_MAX, VOICE_VOLUME_MIN } from '../voice/useVoice'
 import { PageShell } from './PageShell'
 
-export type FeatureTab = 'profile' | 'voice' | 'notifications' | 'about'
+export type FeatureTab = 'profile' | 'avatar' | 'voice' | 'notifications' | 'about'
 
 const FEATURE_TABS: ReadonlyArray<{ id: FeatureTab; label: string; hint: string; glyph: string }> =
   [
     { id: 'profile', label: '个人概览', hint: '账号、好友与隐私', glyph: '我' },
+    { id: 'avatar', label: '化身模型', hint: '内置与自定义 Live2D', glyph: '模' },
     { id: 'voice', label: '语音与房间', hint: '连接语音、调节音量', glyph: '声' },
     { id: 'notifications', label: '通知', hint: '提醒偏好与自定义', glyph: '铃' },
     { id: 'about', label: '关于与署名', hint: '官服说明与画师', glyph: '签' },
@@ -46,6 +48,12 @@ interface FeaturePageProps {
   voiceEnabled: boolean | null
   voice: VoiceController
   notifications: LocalNotificationsController
+  avatarModels: readonly AvatarModelOption[]
+  selectedAvatar: AvatarModelOption
+  avatarModelsLoading: boolean
+  avatarModelsError: string | null
+  onRefreshAvatarModels: () => Promise<void>
+  onSelectAvatar: (model: AvatarModelOption) => void
   onUserUpdate: (user: SelfUser) => void
   onConnectVoice: () => void
   onDisconnectVoice: () => void
@@ -107,6 +115,12 @@ export function FeaturePage({
   voiceEnabled,
   voice,
   notifications,
+  avatarModels,
+  selectedAvatar,
+  avatarModelsLoading,
+  avatarModelsError,
+  onRefreshAvatarModels,
+  onSelectAvatar,
   onUserUpdate,
   onConnectVoice,
   onDisconnectVoice,
@@ -161,6 +175,12 @@ export function FeaturePage({
       markAllRead()
     }
   }, [activeTab, notifications.unreadCount, markAllRead])
+
+  useEffect(() => {
+    if (activeTab === 'avatar') {
+      void onRefreshAvatarModels()
+    }
+  }, [activeTab, onRefreshAvatarModels])
 
   const lastChanged = user.nicknameChangedAt ? Date.parse(user.nicknameChangedAt) : Number.NaN
   const cooldownRemaining = Number.isFinite(lastChanged)
@@ -317,6 +337,7 @@ export function FeaturePage({
   const selfInVoice = voice.phase === 'connected'
   const voiceParticipantCount = voiceParticipants.length + (selfInVoice ? 1 : 0)
 
+  const customAvatarCount = avatarModels.filter((model) => model.kind === 'custom').length
   const friendsOnlineCount = lobby?.friends.filter((friend) => friend.online).length ?? 0
   const friendTotal = lobby?.friends.length ?? 0
   const incomingRequestCount = lobby?.friendRequests.incoming.length ?? 0
@@ -357,7 +378,7 @@ export function FeaturePage({
     <PageShell
       eyebrow="账户与体验"
       title="个人中心"
-      description="账号、语音、通知与署名集中在这里；主页面只保留菜单和快捷操作入口。"
+      description="账号、化身模型、语音、通知与署名集中在这里；主页面只保留菜单和快捷操作入口。"
       className="feature-page"
       onClose={onClose}
     >
@@ -605,6 +626,76 @@ export function FeaturePage({
                     {settingsFeedback.text}
                   </p>
                 ) : null}
+              </section>
+            </div>
+          ) : null}
+
+          {activeTab === 'avatar' ? (
+            <div className="feature-stack">
+              <section
+                className="feature-card settings-section"
+                aria-labelledby="feature-avatar-heading"
+              >
+                <div className="feature-card-heading">
+                  <div>
+                    <p className="feature-eyebrow">舞台外观</p>
+                    <h3 id="feature-avatar-heading" className="settings-section-title">
+                      化身模型
+                    </h3>
+                  </div>
+                  <span className="feature-card-chip">{customAvatarCount} 个自定义</span>
+                </div>
+                <p className="settings-hint">
+                  把 Live2D 模型文件夹放到服务器的 content/avatars/custom 目录（每个文件夹包含
+                  model3.json 或
+                  *.model3.json），再刷新列表。切换只保存在当前浏览器，不会同步给房间里的其他人。
+                </p>
+                {avatarModelsError ? (
+                  <p className="settings-feedback is-error" role="alert">
+                    {avatarModelsError}
+                  </p>
+                ) : null}
+                <ul className="avatar-model-list">
+                  {avatarModels.map((model) => {
+                    const isActive =
+                      model.kind === selectedAvatar.kind && model.id === selectedAvatar.id
+                    return (
+                      <li className="avatar-model-row" key={`${model.kind}:${model.id}`}>
+                        <div className="avatar-model-copy">
+                          <strong>{model.name}</strong>
+                          <small>{model.kind === 'builtin' ? '内置模型' : '自定义模型'}</small>
+                        </div>
+                        <button
+                          type="button"
+                          className={`small-button${isActive ? ' is-live' : ''}`}
+                          style={{ flexShrink: 0 }}
+                          disabled={isActive}
+                          onClick={() => onSelectAvatar(model)}
+                        >
+                          {isActive ? '当前使用' : '使用'}
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+                <div className="feature-actions">
+                  <button
+                    type="button"
+                    className="small-button"
+                    disabled={avatarModelsLoading}
+                    onClick={() => void onRefreshAvatarModels()}
+                  >
+                    {avatarModelsLoading ? '读取中…' : '刷新模型列表'}
+                  </button>
+                  <span className="voice-reason">
+                    {customAvatarCount > 0
+                      ? `已读取 ${customAvatarCount} 个自定义模型`
+                      : '当前只有内置模型'}
+                  </span>
+                </div>
+                <p className="settings-hint">
+                  自定义模型的表情和动作按钮仍使用内置模型的项目名称；模型里没有的项目会被忽略。切换不会上传模型文件，也不会同步给房间里的其他人。
+                </p>
               </section>
             </div>
           ) : null}

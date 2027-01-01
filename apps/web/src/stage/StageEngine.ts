@@ -151,6 +151,9 @@ export class StageEngine {
   private background: BackgroundState | null = null
   private transition: BackgroundTransition | null = null
   private avatar: AvatarState | null = null
+  private avatarModelUrl = AVATAR_MODEL_URL
+  private avatarName = AVATAR_NAME
+  private avatarLoadRequestId = 0
   private live2dEnabled = false
   private expressionId = DEFAULT_EXPRESSION_ID
   private placeholderTexture: Texture | null = null
@@ -218,6 +221,22 @@ export class StageEngine {
 
   get avatarKind(): 'live2d' | 'placeholder' | null {
     return this.avatar?.visual.kind ?? null
+  }
+
+  async setAvatarModel(modelUrl: string, name: string): Promise<void> {
+    if (this.destroyed) {
+      return
+    }
+    if (this.avatarModelUrl === modelUrl && this.avatarName === name && this.avatar) {
+      return
+    }
+
+    this.avatarModelUrl = modelUrl
+    this.avatarName = name
+    if (!this.initialized) {
+      return
+    }
+    await this.loadAvatar()
   }
 
   getLocalStagePose(): StagePose {
@@ -312,7 +331,12 @@ export class StageEngine {
     this.remoteLoadQueue.length = 0
   }
 
-  async init(): Promise<void> {
+  async init(avatar?: { modelUrl: string; name: string }): Promise<void> {
+    if (avatar) {
+      this.avatarModelUrl = avatar.modelUrl
+      this.avatarName = avatar.name
+    }
+
     try {
       prepareLive2D()
       this.live2dEnabled = true
@@ -574,17 +598,18 @@ export class StageEngine {
   }
 
   private async loadAvatar(): Promise<void> {
+    const requestId = ++this.avatarLoadRequestId
     let model: Live2DModel | null = null
 
     if (this.live2dEnabled) {
       try {
-        model = await this.createLive2DModel()
+        model = await this.createLive2DModel(this.avatarModelUrl)
       } catch (error) {
         console.warn('[stage] Live2D 模型加载失败，改用占位化身。', error)
       }
     }
 
-    if (this.destroyed) {
+    if (this.destroyed || requestId !== this.avatarLoadRequestId) {
       model?.destroy()
       return
     }
@@ -597,6 +622,7 @@ export class StageEngine {
       const root = new Container()
       model.anchor.set(0.5, 1)
       root.addChild(model)
+      this.clearLocalAvatar()
       this.avatarLayer.addChild(shadow, root)
       this.avatar = {
         root,
@@ -604,7 +630,7 @@ export class StageEngine {
         shadowTexture,
         visual: { kind: 'live2d', model, height: model.height },
       }
-      this.nameTagText.text = `你 · ${AVATAR_NAME}`
+      this.nameTagText.text = `你 · ${this.avatarName}`
       this.drawNameTag()
 
       this.updateAvatar(0)
@@ -615,21 +641,21 @@ export class StageEngine {
           textures: model.textures.length,
         })
       }
-      if (AVATAR_HAS_IDLE_MOTION) {
+      if (AVATAR_HAS_IDLE_MOTION && requestId === this.avatarLoadRequestId) {
         try {
           await model.motion('Idle', 0, 1, { loop: true })
         } catch (error) {
           console.warn('[stage] 空闲动作启动失败。', error)
         }
       }
-      if (this.expressionId !== DEFAULT_EXPRESSION_ID) {
+      if (this.expressionId !== DEFAULT_EXPRESSION_ID && requestId === this.avatarLoadRequestId) {
         await this.applyExpression(this.expressionId)
       }
       return
     }
 
     const texture = await this.loadPlaceholderTexture()
-    if (this.destroyed) {
+    if (this.destroyed || requestId !== this.avatarLoadRequestId) {
       return
     }
 
@@ -642,6 +668,7 @@ export class StageEngine {
 
     const root = new Container()
     root.addChild(sprite)
+    this.clearLocalAvatar()
     this.avatarLayer.addChild(shadow, root)
     this.avatar = {
       root,
@@ -649,9 +676,24 @@ export class StageEngine {
       shadowTexture,
       visual: { kind: 'placeholder', sprite, height: texture.height },
     }
-    this.nameTagText.text = '你 · 占位化身'
+    this.nameTagText.text =
+      this.avatarModelUrl === AVATAR_MODEL_URL ? '你 · 占位化身' : `你 · ${this.avatarName}（占位）`
     this.drawNameTag()
     this.updateAvatar(0)
+  }
+
+  private clearLocalAvatar(): void {
+    if (!this.avatar) {
+      return
+    }
+
+    const { root, shadow, shadowTexture } = this.avatar
+    root.removeFromParent()
+    shadow.removeFromParent()
+    root.destroy({ children: true })
+    shadow.destroy()
+    shadowTexture.destroy(true)
+    this.avatar = null
   }
 
   private async loadPlaceholderTexture(): Promise<Texture> {
@@ -661,8 +703,8 @@ export class StageEngine {
     return this.placeholderTexture
   }
 
-  private createLive2DModel(): Promise<Live2DModel> {
-    return Live2DModel.from(AVATAR_MODEL_URL, {
+  private createLive2DModel(modelUrl: string): Promise<Live2DModel> {
+    return Live2DModel.from(modelUrl, {
       anchorMode: 'drawable',
       autoUpdate: false,
       autoHitTest: false,
@@ -809,7 +851,7 @@ export class StageEngine {
 
   private async loadRemoteLive2D(actor: RemoteActorState): Promise<void> {
     try {
-      const model = await this.createLive2DModel()
+      const model = await this.createLive2DModel(AVATAR_MODEL_URL)
       if (this.destroyed || this.remoteActors.get(actor.id) !== actor) {
         model.destroy()
         return

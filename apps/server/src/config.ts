@@ -8,6 +8,10 @@ import {
 } from '@lhs/protocol'
 import { validateSceneTimezone } from './scene-schedule.ts'
 
+export const DEFAULT_AVATAR_DIRECTORY = fileURLToPath(
+  new URL('../../../content/avatars/custom', import.meta.url),
+)
+
 export interface LiveKitConfig {
   url: string
   apiKey: string
@@ -34,6 +38,7 @@ export interface ServerConfig {
   emailFrom: string
   livekit: LiveKitConfig | null
   backgrounds: BackgroundConfig | null
+  avatarDirectory: string
 }
 
 function readInteger(
@@ -131,6 +136,11 @@ function readBackgroundConfig(env: NodeJS.ProcessEnv): BackgroundConfig | null {
   return { key, directory }
 }
 
+function readAvatarDirectory(env: NodeJS.ProcessEnv): string {
+  const overrideDirectory = (env.LHS_AVATAR_DIR ?? '').trim()
+  return overrideDirectory === '' ? DEFAULT_AVATAR_DIRECTORY : path.resolve(overrideDirectory)
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const databaseUrl = readOptionalUrl(env, 'DATABASE_URL', ['postgres:', 'postgresql:'])
   const redisUrl = readOptionalUrl(env, 'REDIS_URL', ['redis:', 'rediss:'])
@@ -180,5 +190,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     emailFrom: env.LHS_EMAIL_FROM?.trim() || 'LiveHouseStage <no-reply@localhost>',
     livekit: readLiveKitConfig(env),
     backgrounds: readBackgroundConfig(env),
+    avatarDirectory: readAvatarDirectory(env),
   }
 }

@@ -2,6 +2,7 @@ import fastifyCookie from '@fastify/cookie'
 import fastifyWebsocket from '@fastify/websocket'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { AccountService } from './account.ts'
+import { AvatarModelService } from './avatar-models.ts'
 import { BackgroundAssetService } from './backgrounds.ts'
 import type { ServerConfig } from './config.ts'
 import { PgDatabase } from './database.ts'
@@ -32,6 +33,7 @@ export interface BuiltApp {
   realtime: Realtime
   voice: VoiceService
   backgrounds: BackgroundAssetService | null
+  avatarModels: AvatarModelService
   account: AccountService
   rateLimiter: RateLimiter
 }
@@ -78,6 +80,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   })
   const voice = new VoiceService(config.livekit)
   const backgrounds = config.backgrounds ? new BackgroundAssetService(config.backgrounds) : null
+  const avatarModels = new AvatarModelService(config.avatarDirectory)
 
   let rateLimiter: RateLimiter
   if (options.rateLimiter) {
@@ -107,6 +110,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     realtime,
     voice,
     backgrounds,
+    avatarModels,
     secureCookie: config.secureCookie,
     rateLimiter,
     account,
@@ -118,5 +122,5 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     await store.close()
   })
 
-  return { app, store, rooms, realtime, voice, backgrounds, account, rateLimiter }
+  return { app, store, rooms, realtime, voice, backgrounds, avatarModels, account, rateLimiter }
 }

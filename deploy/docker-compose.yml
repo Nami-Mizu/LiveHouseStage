@@ -121,6 +121,7 @@ services:
       LHS_EMAIL_FROM: ${LHS_EMAIL_FROM:-LiveHouseStage <no-reply@localhost>}
       LHS_ASSET_KEY: ${LHS_ASSET_KEY:?set LHS_ASSET_KEY in deploy/.env - existing background-encryption key}
       LHS_BACKGROUND_DIR: /app/content/backgrounds
+      LHS_AVATAR_DIR: ${LHS_AVATAR_DIR:-/app/content/avatars/custom}
       LHS_LIVING_ROOMS: ${LHS_LIVING_ROOMS:-12}
       LHS_BEDROOM_ROOMS: ${LHS_BEDROOM_ROOMS:-8}
       LHS_SCENE_TIMEZONE: ${LHS_SCENE_TIMEZONE:-}

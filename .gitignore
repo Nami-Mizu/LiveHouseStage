@@ -22,3 +22,7 @@ Thumbs.db
 # never committed.
 apps/web/public/media/
 apps/web/public/models/
+
+# User-supplied custom Live2D models are local-only. Only the directory guide is tracked.
+content/avatars/custom/*
+!content/avatars/custom/README.md

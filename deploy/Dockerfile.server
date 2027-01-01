@@ -41,6 +41,7 @@ COPY apps/server/src apps/server/src
 COPY apps/server/migrations apps/server/migrations
 COPY packages/protocol/src packages/protocol/src
 COPY content/backgrounds content/backgrounds
+COPY content/avatars/custom content/avatars/custom
 
 # The node user owns nothing in /app, which is fine: the server only reads its
 # files and talks to Postgres/Redis over the network.

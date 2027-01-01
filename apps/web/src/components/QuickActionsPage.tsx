@@ -344,7 +344,7 @@ export function QuickActionsPage({
             <QuickAction
               glyph="我"
               title="个人中心"
-              description="账号概览、好友、隐私、语音与房间状态。"
+              description="账号概览、化身模型、好友、隐私、语音与房间状态。"
               meta={`当前昵称：${user.nickname}`}
               onClick={() => onOpenFeature('profile')}
             />
